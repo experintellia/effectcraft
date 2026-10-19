@@ -478,6 +478,13 @@ impl GpuContext {
         if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS) {
             return Err(format!("{} ({:?}): no compute shaders", info.name, info.backend));
         }
+        // A browser's software fallback (SwiftShader where the GPU is blocklisted, e.g. ARM GPUs on
+        // Linux) emulates the GPU on the CPU: in Delta Chat it previewed slower than the CPU
+        // renderer, which the page and its workers then use alike.
+        #[cfg(target_arch = "wasm32")]
+        if info.device_type == wgpu::DeviceType::Cpu {
+            return Err(format!("{}: a software fallback adapter, slower than rendering on the CPU", info.name));
+        }
         // OpenGL (Window Graphics ▸ OpenGL for drivers that crash otherwise, #243) translates the
         // kernels for tens of seconds before one fails validation: CPU compositing at once.
         if info.backend == wgpu::Backend::Gl {
