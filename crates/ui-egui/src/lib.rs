@@ -179,6 +179,9 @@ pub struct Hooks {
     pub hidden_commands: &'static [&'static str],
     /// Shown at the foot of Help ▸ About (the web build: how long startup took, by stage).
     pub about_note: Option<String>,
+    /// Shown under Project Settings ▸ Video rendering and effects when there is no GPU: how to
+    /// get one on this host.
+    pub gpu_hint: Option<&'static str>,
 }
 
 /// The commands a webxdc host hides ([`Hooks::hidden_commands`]): in a messenger's sandbox the
@@ -202,6 +205,13 @@ pub const WEBXDC_HIDDEN: &[&str] = &[
     "help.revealLogFile",
     "app.quit",
 ];
+
+/// Delta Chat desktop runs Chromium, which blocklists WebGPU on some GPUs (ARM GPUs on Linux):
+/// frames then render on the CPU.
+pub const WEBXDC_GPU_HINT: &str = "No GPU? On a desktop (not on mobile), Delta Chat may block your GPU. Starting it as \
+     `deltachat --enable-unsafe-webgpu --ignore-gpu-blocklist --enable-features=Vulkan --use-angle=vulkan` \
+     can enable it. These flags turn off Chromium's GPU safety checks for every chat, which can lower your \
+     security and stability.";
 
 impl Hooks {
     /// The host's save dialog for `default` (a file name or path), offering its extension: the
