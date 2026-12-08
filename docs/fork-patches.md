@@ -23,6 +23,8 @@ same change from the earlier rebase onto 0.14.0).
 | c01b9768 / d7f6238c | One tap on a text field opens the on-screen keyboard (iOS) | `node apps/effectcraft-web/tests/touch.mjs`; ui-egui `ui_touch_typing::*` (7) | |
 | f657537b / 5aa83fd1 | Touch taps land where the finger came down; a right click isn't a tap | `node apps/effectcraft-web/tests/touch.mjs` | |
 | d7fcb78b | Drop upstream's Dependabot, Nix and SonarCloud CI | none | the merge of 43bdbfdf also drops upstream's new CI, nightly, signing, failure-issue and notify workflows: they target upstream's infrastructure |
+| this merge | Upstream's `ci.yml` kept but manual-only (`workflow_dispatch`): xtask's `ci_full_gate_paths_match_full_ci_paths` reads it; its GPU-sharded gate doesn't run on fork runners | xtask `affected::tests::ci_full_gate_paths_match_full_ci_paths` | |
+| this merge | Effect ▸ Install Effect Plug-in… hidden in webxdc (`effect.plugins.install`, new upstream) | ui-egui `menus::tests::hidden_commands_leave_the_menus_and_are_refused` (every hidden id is a command) | |
 | c4ff02d2 | Exports are sent to the chat (`webxdc.sendToChat`) | manual only | `files::download` is wasm-only and needs a messenger |
 | 19724d6e | Footage survives reopening (wasm paths); reveal commands hidden | engine `footage::doc_path::tests::rooted_paths_count_as_absolute_on_wasm`; ui-egui `menus::tests::hidden_commands_leave_the_menus_and_are_refused` | upstream's new `craft_docpath::resolve_absolute` had the same wasm bug: the fix is re-applied in `footage::doc_path::resolve`. Native tests reach the rule, not the `cfg(wasm32)` wiring: check in the `.xdc` |
 | 292b1c33, 09ac656a, 3187c03c | Release v0.1.0: changelog, licences in the `.xdc`, pinned preview actions | packaging check of the built `.xdc` | |

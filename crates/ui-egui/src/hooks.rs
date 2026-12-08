@@ -95,7 +95,7 @@ pub struct Hooks {
 
 /// The commands a webxdc host hides ([`Hooks::hidden_commands`]): in a messenger's sandbox the
 /// project lives in the app's storage, not in files on a disk, and there are no scripts, watch
-/// folders, file managers or quitting.
+/// folders, plug-in installs, file managers or quitting.
 pub const WEBXDC_HIDDEN: &[&str] = &[
     "file.save",
     "file.saveAs",
@@ -110,6 +110,7 @@ pub const WEBXDC_HIDDEN: &[&str] = &[
     "file.installScript",
     "file.installScriptUIPanel",
     "file.runScript",
+    "effect.plugins.install",
     "window.scriptPanel",
     "help.revealLogFile",
     "app.quit",
