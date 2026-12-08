@@ -1,0 +1,42 @@
+# Regression tests that pin this fork's own fixes; packaging/webxdc/fork-tests.sh runs them and
+# fails when one no longer exists or fails. docs/fork-patches.md says which fix each one pins.
+#
+# One per line: `cargo <package> <exact test name as cargo test -- --list prints it>` or
+# `node <path to a node:test file>`. `#` starts a comment. Every fork-only fix adds its test here
+# in the same pull request.
+#
+# Seeded with every test the fork added since its merge base with upstream, grouped by file.
+
+# crates/engine/src/templates.rs
+cargo effectcraft-engine templates::tests::animated_sticker_passes_the_telegram_checks
+
+# crates/host/tests/telegram_sticker.rs
+cargo effectcraft-host a_shape_sticker_exports_as_tgs
+cargo effectcraft-host a_30_fps_comp_is_written_at_60_fps_with_its_key_times
+cargo effectcraft-host a_shape_sticker_exports_as_webm_with_alpha_and_no_audio
+cargo effectcraft-host stickers_breaking_telegram_limits_report_problems_and_write_nothing
+cargo effectcraft-host the_command_survives_empty_and_hostile_params
+
+# crates/project/src/render_templates.rs
+cargo effectcraft-project render_templates::tests::telegram_sticker_templates_fit_512_and_cap_three_seconds
+
+# crates/ui-egui/src/menus.rs
+cargo effectcraft-ui-egui menus::tests::hidden_commands_leave_the_menus_and_are_refused
+
+# crates/ui-egui/src/panels/dialogs.rs
+cargo effectcraft-ui-egui panels::dialogs::tests::about_shows_the_hosts_note
+
+# crates/ui-egui/tests/ui_phone_width.rs
+cargo effectcraft-ui-egui home_pages_fit_a_phone
+
+# crates/ui-egui/tests/ui_touch_typing.rs
+cargo effectcraft-ui-egui a_tap_on_the_input_over_a_hot_value_types_into_it_with_the_keyboard_up
+cargo effectcraft-ui-egui a_tap_on_the_input_over_a_search_field_focuses_it
+cargo effectcraft-ui-egui a_tap_that_starts_no_typing_lets_the_kept_keyboard_go
+cargo effectcraft-ui-egui no_text_input_between_the_fields
+cargo effectcraft-ui-egui a_drag_from_the_input_over_a_hot_value_scrubs_it
+cargo effectcraft-ui-egui no_text_input_over_fields_a_dialog_covers
+cargo effectcraft-ui-egui no_text_input_over_a_field_a_popup_covers_in_part
+
+# apps/effectcraft-web/tests/touch.mjs (js/host.js touch typing glue, under Node)
+node apps/effectcraft-web/tests/touch.mjs

@@ -46,6 +46,9 @@ jobs:
           mkdir -p dist-xdc
           cp "$DIST/effectcraft-$VERSION.xdc" dist-xdc/effectcraft.xdc
 
+      - name: Check the .xdc (packaging/webxdc/check-xdc.sh)
+        run: packaging/webxdc/check-xdc.sh dist-xdc/effectcraft.xdc effectcraft
+
       - name: Upload preview .xdc artifact
         id: upload_xdc
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
