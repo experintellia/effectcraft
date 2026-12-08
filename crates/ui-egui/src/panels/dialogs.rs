@@ -731,6 +731,26 @@ mod tests {
     /// The palette's search field used to take the keyboard on every frame it was drawn, and
     /// asking egui for the focus interrupts the IME composition: the pinyin being typed was
     /// cancelled as it was typed, so no Chinese could be entered.
+    /// Fork fix 0dcfe494 (Telegram sticker export): File ▸ Export ▸ Telegram Sticker… opens its
+    /// dialog with Telegram's checks for the active comp (a 640×360 comp is no 512 px sticker),
+    /// switching to WebM checks again, and it needs a composition.
+    #[test]
+    fn telegram_sticker_dialog_opens_with_the_checks() {
+        let (mut app, ctx) = app();
+        crate::menus::invoke(&mut app, &ctx, "file.exportTelegramSticker", json!({})).unwrap();
+        assert_eq!(app.dialog, Some(Dialog::TelegramSticker));
+        let problems = |app: &EffectcraftApp| app.dialog_state.sticker.report.clone().unwrap().unwrap()["problems"].to_string();
+        assert!(problems(&app).contains("512"), "{}", problems(&app));
+        frame(&mut app, &ctx);
+        assert!(app.auto.find("dialog.sticker.webm").is_some() && app.auto.find("dialog.sticker.export").is_some());
+        app.dialog_state.sticker.webm = true;
+        super::super::sticker_dialog::open(&mut app).unwrap();
+        assert!(app.dialog_state.sticker.report.as_ref().is_some_and(Result::is_ok));
+        let (mut empty, ctx) = (EffectcraftApp::new(effectcraft_engine::Session::default()), egui::Context::default());
+        assert!(crate::menus::invoke(&mut empty, &ctx, "file.exportTelegramSticker", json!({})).is_err());
+        assert_eq!(empty.dialog, None);
+    }
+
     #[test]
     fn the_palette_leaves_a_pinyin_composition_alone() {
         let (mut app, ctx) = app();

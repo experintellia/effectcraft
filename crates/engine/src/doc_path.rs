@@ -55,11 +55,16 @@ pub fn resolve(stored: &str, project: Option<&str>) -> Result<PathBuf, NotFollow
     Ok(path)
 }
 
-/// Whether `path` names its file without the working directory. On wasm (the browser's file
-/// table, `/clip.mp4`) `Path::is_absolute` is false for every path, so a path with a root counts:
-/// otherwise opening a project there marked all its footage missing.
+/// Whether `path` names its file without the working directory.
 fn is_absolute(path: &Path) -> bool {
-    path.is_absolute() || (cfg!(target_arch = "wasm32") && path.has_root())
+    path.is_absolute() || rooted_on_wasm(path, cfg!(target_arch = "wasm32"))
+}
+
+/// Fork fix (webxdc): on wasm (the browser's file table, `/clip.mp4`) `Path::is_absolute` is false
+/// for every path, so there a path with a root counts as absolute: otherwise opening a project
+/// marked all its footage missing. `wasm` is the target, a parameter so native tests reach it.
+pub(crate) fn rooted_on_wasm(path: &Path, wasm: bool) -> bool {
+    wasm && path.has_root()
 }
 
 /// The paths of `f` (its file and every frame of an image sequence) resolved against the document

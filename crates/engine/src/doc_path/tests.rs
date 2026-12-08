@@ -151,3 +151,16 @@ fn stored_paths_resolve_against_the_project() {
     #[cfg(windows)]
     assert!(super::resolve(r"\\server\share\x.mov", Some(r"\\SERVER\share\job\intro.ecproj")).is_ok());
 }
+
+/// Fork fix 19724d6e (webxdc: footage survives reopening): in the browser `Path::is_absolute` is
+/// false for every path, so a rooted path from the browser's file table (`/clip.mp4`) must count as
+/// absolute there, and a relative one still must not.
+#[test]
+fn rooted_paths_count_as_absolute_on_wasm() {
+    use std::path::Path;
+    assert!(super::rooted_on_wasm(Path::new("/clip.mp4"), true));
+    assert!(super::rooted_on_wasm(Path::new("/media/a b/clip.mp4"), true));
+    assert!(!super::rooted_on_wasm(Path::new("clip.mp4"), true));
+    assert!(!super::rooted_on_wasm(Path::new("media/clip.mp4"), true));
+    assert!(!super::rooted_on_wasm(Path::new("/clip.mp4"), false), "native targets keep Path::is_absolute");
+}
