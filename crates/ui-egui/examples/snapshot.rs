@@ -104,14 +104,19 @@ fn main() {
     }
     let webxdc = args.webxdc;
     let (tx, rx) = mpsc::channel::<ControlRequest>();
-    let mut harness = Harness::builder().with_size(egui::vec2(args.size.0, args.size.1)).with_pixels_per_point(args.scale).wgpu().build_eframe(move |_cc| {
-        let mut app = EffectcraftApp::new(session).with_control(rx);
-        // `--webxdc`: the webxdc build's menus.
-        if webxdc {
-            app.hooks.hidden_commands = effectcraft_ui_egui::WEBXDC_HIDDEN;
-        }
-        app
-    });
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(args.size.0, args.size.1))
+        .with_pixels_per_point(args.scale)
+        .wgpu()
+        .with_context_setup(effectcraft_ui_egui::framework::install_headless)
+        .build_eframe(move |_cc| {
+            let mut app = EffectcraftApp::new(session).with_control(rx);
+            // `--webxdc`: the webxdc build's menus.
+            if webxdc {
+                app.hooks.hidden_commands = effectcraft_ui_egui::WEBXDC_HIDDEN;
+            }
+            app
+        });
     settle(&mut harness, args.settle);
     for step in &args.steps {
         let method = step["method"].as_str().unwrap_or_default().to_string();
@@ -142,7 +147,7 @@ fn main() {
             continue;
         }
         let (reply_tx, reply_rx) = mpsc::channel();
-        let _ = tx.send(ControlRequest { method: method.clone(), params, reply: reply_tx });
+        let _ = tx.send(ControlRequest { method: method.clone(), params, reply: reply_tx, abandoned: Default::default(), agent: None, deadline: None });
         // Requests are answered on a later frame (some wait for input to be processed).
         let deadline = Instant::now() + Duration::from_secs(10);
         let reply = loop {

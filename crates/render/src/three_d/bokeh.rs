@@ -260,26 +260,6 @@ pub fn blur_levels(radius: &[f32]) -> Option<Vec<f32>> {
     Some((0..n).map(|i| lo + (hi - lo) * i as f32 / (n - 1) as f32).collect())
 }
 
-/// How much level `k` of `levels` contributes at radius `r` (the two levels bracketing `r`
-/// are blended linearly).
-pub fn level_weight(levels: &[f32], k: usize, r: f32) -> f32 {
-    let n = levels.len();
-    if n <= 1 {
-        return 1.0;
-    }
-    let (lo, hi) = (levels[0], levels[n - 1]);
-    let f = ((r - lo) / (hi - lo) * (n - 1) as f32).clamp(0.0, (n - 1) as f32);
-    let kk = (f.floor() as usize).min(n - 2);
-    let t = f - kk as f32;
-    if k == kk {
-        1.0 - t
-    } else if k == kk + 1 {
-        t
-    } else {
-        0.0
-    }
-}
-
 /// Depth-varying blur: `radius` gives each pixel's blur radius. The image is blurred at up to
 /// eight radii spanning the range and each pixel interpolates between the two levels around
 /// its own radius.
@@ -289,16 +269,24 @@ pub fn progressive_blur(img: &Image, iris: &Iris, radius: &[f32]) -> Image {
         return bokeh_blur(img, iris, levels[0] as f64);
     }
     let (lo, hi, n) = (levels[0], levels[levels.len() - 1], levels.len());
-    let blurred: Vec<Image> = levels.par_iter().map(|&r| bokeh_blur(img, iris, r as f64)).collect();
+    // A pixel blends only the two levels around its radius, so the levels are made in order and
+    // only that pair is held: peak memory stays a few images whatever the level count, rather
+    // than one image per level. Each level's blur is parallel over its rows.
     let mut out = Image::new(img.width, img.height);
-    out.data.par_iter_mut().enumerate().for_each(|(i, o)| {
-        let r = radius[i];
-        let f = ((r - lo) / (hi - lo) * (n - 1) as f32).clamp(0.0, (n - 1) as f32);
-        let k = (f.floor() as usize).min(n - 2);
-        let t = f - k as f32;
-        let (a, b) = (blurred[k].data[i], blurred[k + 1].data[i]);
-        *o = [0, 1, 2, 3].map(|c| a[c] + (b[c] - a[c]) * t);
-    });
+    let mut below = bokeh_blur(img, iris, lo as f64);
+    for (k, &r) in levels.iter().enumerate().skip(1) {
+        let above = bokeh_blur(img, iris, r as f64);
+        out.data.par_iter_mut().enumerate().for_each(|(i, o)| {
+            let f = ((radius[i] - lo) / (hi - lo) * (n - 1) as f32).clamp(0.0, (n - 1) as f32);
+            let kk = (f.floor() as usize).min(n - 2);
+            if kk + 1 == k {
+                let t = f - kk as f32;
+                let (a, b) = (below.data[i], above.data[i]);
+                *o = [0, 1, 2, 3].map(|c| a[c] + (b[c] - a[c]) * t);
+            }
+        });
+        below = above;
+    }
     out
 }
 

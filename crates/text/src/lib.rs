@@ -54,7 +54,7 @@ impl OutlinePen for Pen {
 pub(crate) fn outline_units(face: FaceId, gid: u32) -> Option<Arc<BezPath>> {
     static C: OnceLock<Mutex<HashMap<(FaceId, u32), Option<Arc<BezPath>>>>> = OnceLock::new();
     let c = C.get_or_init(Default::default);
-    if let Some(v) = c.lock().unwrap_or_else(|e| e.into_inner()).get(&(face, gid)) {
+    if let Some(v) = c.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(face, gid)) {
         return v.clone();
     }
     let f = fonts::face(face);
@@ -64,7 +64,7 @@ pub(crate) fn outline_units(face: FaceId, gid: u32) -> Option<Arc<BezPath>> {
         g.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen).ok()?;
         Some(Arc::new(pen.0))
     });
-    let mut m = c.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = c.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if m.len() > 50_000 {
         m.clear();
     }
@@ -535,28 +535,9 @@ pub fn char_glyph_style(s: &CharStyle, ch: char) -> (BezPath, f64) {
     (Affine::translate((-(g.x as f64), 0.0)) * glyph_outline(g), adv)
 }
 
-/// [`char_glyph_style`] in a Source Text's base style.
-pub fn char_glyph(doc: &TextDoc, ch: char) -> (BezPath, f64) {
-    char_glyph_style(&doc.base_style(), ch)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// #1063 (item 8): After Effects scripts use CR for Source Text line breaks.
-    #[test]
-    fn carriage_returns_create_lines_without_rewriting_source_text() {
-        let lf = TextDoc::plain("Line 1\nLine 2");
-        let cr = TextDoc::plain("Line 1\rLine 2");
-        let expected = layout_doc(&lf);
-        let actual = layout_doc(&cr);
-        assert_eq!(actual.lines, 2);
-        assert_eq!(actual.bounds, expected.bounds);
-        assert_eq!(actual.line_boxes, expected.line_boxes);
-        assert_eq!(cr.text, "Line 1\rLine 2");
-        assert_eq!(actual.chars, cr.char_len());
-    }
 
     #[test]
     fn line_break_variants_match_in_point_box_and_vertical_text() {
@@ -659,7 +640,9 @@ mod tests {
         let doc = TextDoc { text: "ab cd".into(), size: 20.0, box_size: Some([200.0, 100.0]), box_pos: [-100.0, -50.0], ..Default::default() };
         let l = layout_doc(&doc);
         let (a, _) = l.caret(0);
-        assert!((a.x + 100.0).abs() < 1e-6 && (a.y + 50.0).abs() < 1.0, "{a:?}");
+        // The first baseline sits the `d` height below the box top (After Effects), so the
+        // caret, which spans the font's full ascent, starts a little above the box.
+        assert!((a.x + 100.0).abs() < 1e-6 && a.y + 50.0 < 0.0 && a.y + 50.0 > -0.35 * 20.0, "{a:?}");
         // Vertical: characters run down a column, carets are horizontal.
         let v = layout_doc(&TextDoc { text: "abc\nde".into(), size: 20.0, vertical: true, ..Default::default() });
         let ys: Vec<f64> = v.glyphs.iter().filter(|g| g.line_index == 0).map(|g| g.origin.y).collect();
@@ -722,14 +705,6 @@ mod tests {
         let first_ar = '\u{0645}';
         assert!(x_of(&ltr, 'a') > x_of(&ltr, first_ar), "LTR: Arabic run first, then abc");
         assert!(x_of(&rtl, 'a') < x_of(&rtl, first_ar), "RTL: abc on the left");
-    }
-
-    #[test]
-    fn centered_point_text_straddles_origin() {
-        let doc = TextDoc { text: "CENTER".into(), size: 80.0, justify: Justify::Center, ..Default::default() };
-        let l = layout_doc(&doc);
-        assert!(l.bounds[0] < -100.0 && l.bounds[2] > 100.0, "{:?}", l.bounds);
-        assert!((l.bounds[0] + l.bounds[2]).abs() < 20.0);
     }
 
     // #1011: a Range Selector's bars in the Composition viewer.

@@ -1,0 +1,34 @@
+# Fork patches (experintellia/effectcraft)
+
+> **Last updated:** 2026-12-08 · **Change:** first version, written for the merge of upstream `main` 43bdbfdf (3,996 commits after 0.14.0)
+
+Every change this fork (`webxdc` branch) carries on top of `storytold/effectcraft`, with the
+automated test that guards it against a merge from upstream. Before merging upstream in, check
+that every row still has a passing test; after the merge, run them again
+(`packaging/webxdc/fork-tests.txt` lists them in a form CI runs).
+
+Commits are given by their short hash on `webxdc` (the second hash, where there are two, is the
+same change from the earlier rebase onto 0.14.0).
+
+| Commit | Fork change | Regression test(s) | Notes |
+|---|---|---|---|
+| 301f4e03 / acfab565 | AGENTS.md §0: never interact with upstream | none | docs; CLAUDE.md points at it |
+| 6bddf274 / 0dcfe494 | File ▸ Export ▸ Telegram Sticker… (`.tgs` / `.webm`), its dialog, render templates | host `telegram_sticker::*` (5); project `render_templates::tests::telegram_sticker_templates_fit_512_and_cap_three_seconds`, `builtins_defaults_and_round_trip`; engine `tests::stubs::templates_save_apply_default_and_persist`; lottie `tgs::tests::crc32_matches_the_check_value`; ui-egui `panels::dialogs::tests::telegram_sticker_dialog_opens_with_the_checks` | the `.tgs` gzip keeps its own CRC-32 since upstream moved the ZIP writer to craft-lottie |
+| 10966ed6 / 5fc9c3c1 | Hide what a messenger can't run; Home screen at phone width | ui-egui `menus::tests::hidden_commands_leave_the_menus_and_are_refused`, `ui_phone_width::home_pages_fit_a_phone` | the Home layout was re-applied on upstream's right-to-left rail |
+| c3cf4361 / 987be2cb | Package as a webxdc app (`packaging/webxdc/package.sh`, `webxdc.html`, `cargo xtask web --small`) | `node apps/effectcraft-web/tests/loading.mjs` (page structure); packaging check of the built `.xdc` | manifest `source_code_url` names the fork |
+| 1aae28b3 / ad15c17c | Fork CI builds the `.xdc` (`webxdc-preview.yml`, `release-webxdc.yml`) | packaging check: the PR's preview build | |
+| a4264ef4 / 069a5af3, f1bce592 / 9dab0bf3 | Animated Sticker template | engine `home::templates::tests::animated_sticker_passes_the_telegram_checks` | |
+| a1b7ce17 / 95d53b39, 87703a1e / 115614bc | Loading bar with startup stages; timings in Help ▸ About | `node apps/effectcraft-web/tests/loading.mjs`; ui-egui `panels::dialogs::tests::about_shows_the_hosts_note` | the wasm side (`load_stage` calls) is manual only: needs a browser |
+| 9acec689 / 4450cfec | Start error reports on the loading page | `node apps/effectcraft-web/tests/loading.mjs` | |
+| c01b9768 / d7f6238c | One tap on a text field opens the on-screen keyboard (iOS) | `node apps/effectcraft-web/tests/touch.mjs`; ui-egui `ui_touch_typing::*` (7) | |
+| f657537b / 5aa83fd1 | Touch taps land where the finger came down; a right click isn't a tap | `node apps/effectcraft-web/tests/touch.mjs` | |
+| d7fcb78b | Drop upstream's Dependabot, Nix and SonarCloud CI | none | the merge of 43bdbfdf also drops upstream's new CI, nightly, signing, failure-issue and notify workflows: they target upstream's infrastructure |
+| c4ff02d2 | Exports are sent to the chat (`webxdc.sendToChat`) | manual only | `files::download` is wasm-only and needs a messenger |
+| 19724d6e | Footage survives reopening (wasm paths); reveal commands hidden | engine `footage::doc_path::tests::rooted_paths_count_as_absolute_on_wasm`; ui-egui `menus::tests::hidden_commands_leave_the_menus_and_are_refused` | upstream's new `craft_docpath::resolve_absolute` had the same wasm bug: the fix is re-applied in `footage::doc_path::resolve`. Native tests reach the rule, not the `cfg(wasm32)` wiring: check in the `.xdc` |
+| 292b1c33, 09ac656a, 3187c03c | Release v0.1.0: changelog, licences in the `.xdc`, pinned preview actions | packaging check of the built `.xdc` | |
+
+## Revision history
+
+| Date | Change | Summary |
+|---|---|---|
+| 2026-12-08 | major | First version, for the merge of upstream `main` 43bdbfdf |

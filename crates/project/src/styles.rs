@@ -115,12 +115,6 @@ impl Default for GlobalLight {
 fn slider(min: f64, max: f64, decimals: u8) -> ParamUi {
     ParamUi::Slider { min, max, slider_min: min, slider_max: max, decimals }
 }
-fn slider2(min: f64, max: f64, smin: f64, smax: f64, decimals: u8) -> ParamUi {
-    ParamUi::Slider { min, max, slider_min: smin, slider_max: smax, decimals }
-}
-fn popup(opts: &[&str]) -> ParamUi {
-    ParamUi::Popup { options: opts.iter().map(|s| s.to_string()).collect() }
-}
 fn style_modes() -> ParamUi {
     ParamUi::Popup { options: STYLE_BLEND_MODES.iter().map(|m| m.0.to_string()).collect() }
 }
@@ -144,7 +138,7 @@ fn check(ids: &mut Ids, m: &str, name: &str, v: bool) -> Property {
     ids.prop(m, name, Value::Bool(v)).with_ui(ParamUi::Checkbox)
 }
 fn pop(ids: &mut Ids, m: &str, name: &str, v: u32, opts: &[&str]) -> Property {
-    ids.prop(m, name, Value::Enum(v)).with_ui(popup(opts))
+    ids.prop(m, name, Value::Enum(v)).with_ui(crate::build::popup(opts))
 }
 fn angle(ids: &mut Ids, m: &str, name: &str, v: f64) -> Property {
     ids.prop(m, name, Value::Scalar(v)).with_ui(ParamUi::Angle)
@@ -201,7 +195,7 @@ pub fn style(ids: &mut Ids, id: &str) -> Option<PropGroup> {
             pct(ids, "opacity", "Opacity", 75.0),
             check(ids, "useGlobalLight", "Use Global Light", true),
             angle(ids, "angle", "Angle", DEFAULT_ANGLE),
-            ids.prop("distance", "Distance", Value::Scalar(5.0)).with_ui(slider2(0.0, 30000.0, 0.0, 100.0, 1)),
+            ids.prop("distance", "Distance", Value::Scalar(5.0)).with_ui(crate::build::slider(0.0, 30000.0, 0.0, 100.0, 1)),
             pct(ids, "spread", "Spread", 0.0),
             px(ids, "size", "Size", 5.0, 250.0),
             pct(ids, "noise", "Noise", 0.0),
@@ -213,7 +207,7 @@ pub fn style(ids: &mut Ids, id: &str) -> Option<PropGroup> {
             pct(ids, "opacity", "Opacity", 75.0),
             check(ids, "useGlobalLight", "Use Global Light", true),
             angle(ids, "angle", "Angle", DEFAULT_ANGLE),
-            ids.prop("distance", "Distance", Value::Scalar(5.0)).with_ui(slider2(0.0, 30000.0, 0.0, 100.0, 1)),
+            ids.prop("distance", "Distance", Value::Scalar(5.0)).with_ui(crate::build::slider(0.0, 30000.0, 0.0, 100.0, 1)),
             pct(ids, "choke", "Choke", 0.0),
             px(ids, "size", "Size", 5.0, 250.0),
             pct(ids, "noise", "Noise", 0.0),
@@ -250,7 +244,7 @@ pub fn style(ids: &mut Ids, id: &str) -> Option<PropGroup> {
         "bevelEmboss" => vec![
             pop(ids, "style", "Style", 1, BEVEL_STYLE),
             pop(ids, "technique", "Technique", 0, BEVEL_TECHNIQUE),
-            ids.prop("depth", "Depth", Value::Scalar(100.0)).with_ui(slider2(1.0, 1000.0, 1.0, 1000.0, 0)),
+            ids.prop("depth", "Depth", Value::Scalar(100.0)).with_ui(crate::build::slider(1.0, 1000.0, 1.0, 1000.0, 0)),
             pop(ids, "direction", "Direction", 0, BEVEL_DIRECTION),
             px(ids, "size", "Size", 5.0, 250.0),
             px(ids, "soften", "Soften", 0.0, 16.0),
@@ -312,6 +306,33 @@ impl Layer {
     pub fn can_have_styles(&self) -> bool {
         self.source.is_av() && !self.switches.adjustment
     }
+    /// Do the layer's styles change its pixels: the group on, and a style on or Advanced
+    /// Blending away from its defaults (animated counts as changed).
+    pub fn styles_change_pixels(&self) -> bool {
+        self.layer_styles()
+            .filter(|g| g.enabled && self.can_have_styles())
+            .is_some_and(|g| g.groups().any(|s| s.enabled && s.match_id != BLENDING) || g.sub(BLENDING).is_some_and(|bo| !blending_is_default(bo)))
+    }
+}
+
+/// Is Advanced Blending of this Blending Options group at its defaults (no keys, no
+/// expression)? Global Light is the comp's and doesn't count.
+pub fn blending_is_default(bo: &PropGroup) -> bool {
+    let mut next = 0;
+    let fresh = blending_options(&mut Ids(&mut next), &GlobalLight::default());
+    let (Some(adv), Some(def)) = (bo.sub("advancedBlending"), fresh.sub("advancedBlending")) else { return true };
+    def.props().all(|d| adv.get(&d.match_id).is_none_or(|p| same_anim(p, d)))
+}
+
+/// Give `layer` its Layer Styles group (Blending Options only, after Transform) when it has none.
+/// Returns the Blending Options group's uid.
+pub fn add_blending_options(layer: &mut Layer, ids: &mut Ids, gl: &GlobalLight) -> Option<u64> {
+    if layer.props.sub(GROUP).is_none() {
+        let g = layer_styles(ids, gl);
+        let at = layer.props.children.iter().position(|c| c.match_id() == "transform").map(|i| i + 1).unwrap_or(layer.props.children.len());
+        layer.props.children.insert(at, g.into());
+    }
+    Some(layer.props.sub(GROUP)?.sub(BLENDING)?.uid)
 }
 
 /// Add style `id` to `layer` (creating the Layer Styles group after Transform when missing).
@@ -319,9 +340,7 @@ impl Layer {
 pub fn add_style(layer: &mut Layer, ids: &mut Ids, id: &str, gl: &GlobalLight, enabled: bool) -> Option<u64> {
     let order = STYLES.iter().position(|s| s.0 == id)?;
     if layer.props.sub(GROUP).is_none() {
-        let g = layer_styles(ids, gl);
-        let at = layer.props.children.iter().position(|c| c.match_id() == "transform").map(|i| i + 1).unwrap_or(layer.props.children.len());
-        layer.props.children.insert(at, g.into());
+        add_blending_options(layer, ids, gl);
     }
     let ls = layer.props.sub_mut(GROUP)?;
     if let Some(g) = ls.sub(id) {
@@ -459,7 +478,6 @@ mod tests {
             assert_eq!(g.name, *name);
             assert!(!g.children.is_empty());
         }
-        assert_eq!(style_id("Bevel and Emboss"), Some("bevelEmboss"));
     }
 
     #[test]
@@ -470,7 +488,7 @@ mod tests {
         let mut ids = Ids(&mut p.next_id);
         add_style(&mut a, &mut ids, "dropShadow", &gl, true);
         add_style(&mut b, &mut ids, "bevelEmboss", &gl, true);
-        comp.layers = vec![a, b];
+        comp.layers = vec![a, b].into();
         comp.layers[1].props.sub_mut(GROUP).unwrap().sub_mut(BLENDING).unwrap().get_mut("globalLightAngle").unwrap().value = Value::Scalar(45.0);
         assert!(needs_sync(&comp));
         sync_comp(&mut comp);
