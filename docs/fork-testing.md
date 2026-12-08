@@ -9,7 +9,7 @@ against upstream's latest `main`.
 
 | Check | What it proves | Where it runs |
 |---|---|---|
-| **Quality gate** (`cargo xtask ci`) | upstream's full gate | not on the fork yet: upstream's `ci.yml` arrives with the next rebase; until then run `cargo xtask ci` locally before merging |
+| **Fork lint** (fmt, clippy `-D warnings` on the workspace, xtask tests) | the fork's stand-in for upstream's gate, which needs its shared GPU runners: a rebase that breaks a crate outside the fork tests still fails | `fork-regressions.yml`, job `lint`: every PR, every push to `webxdc`, Mondays |
 | **Fork regressions** (`packaging/webxdc/fork-tests.sh`) | every test listed in `packaging/webxdc/fork-tests.txt` still exists and passes; a test lost or renamed in a rebase fails the run | `.github/workflows/fork-regressions.yml`: every PR, every push to `webxdc`, Mondays |
 | **Upstream canary** | the fork merges cleanly into upstream's current `main` and its regression tests pass there; otherwise the run summary lists the conflicting files | `fork-regressions.yml`, job `upstream-canary`: Mondays and by hand (never pushes anything) |
 | **Package check** (`packaging/webxdc/check-xdc.sh`) | the built `.xdc` has what a messenger needs and what the fork's packaging fixes promise: `index.html`, `manifest.toml` pointing at the fork, the icon, the messenger's `webxdc.js` not shipped, no service worker, the wasm gzipped and stored, `touch-action: manipulation`, the keyboard-resizing viewport, nothing loaded from the network, licences | `webxdc-preview.yml` (every PR, before the preview `.xdc` is offered) and `release-webxdc.yml` (before publishing) |
