@@ -19,7 +19,7 @@ pub(crate) fn text_zone(resp: &egui::Response) {
     }
     let pass = resp.ctx.cumulative_pass_nr();
     resp.ctx.data_mut(|d| {
-        let zones = d.get_temp_mut_or_default::<(u64, Vec<(Rect, LayerId)>)>(Id::new(ZONES));
+        let zones = d.get_temp_mut_or_default::<(u64, Vec<(Rect, LayerId)>)>(Id::unique(ZONES));
         if zones.0 != pass {
             *zones = (pass, Vec::new());
         }
@@ -33,25 +33,24 @@ pub(crate) fn text_zone(resp: &egui::Response) {
 /// follows the text cursor. At the end of the pass, which knows every widget and whether a field
 /// took typing.
 pub fn end_pass(ctx: &Context) -> Vec<Rect> {
-    let tapped: Option<(Rect, u64)> = ctx.data(|d| d.get_temp(Id::new(TAPPED)));
+    let tapped: Option<(Rect, u64)> = ctx.data(|d| d.get_temp(Id::unique(TAPPED)));
     // Reported between passes, after `pass` completed ones: hot text opens its field the pass
-    // after the tap and focuses it the one after that. A text field takes the focus at once.
+    // after the tap and focuses it the one after that; the field's own IME output follows a pass
+    // after its focus, so a focused field keeps it up a little longer. A text field takes the
+    // focus at once.
     if let Some((rect, pass)) = tapped {
-        if ctx.cumulative_pass_nr() < pass.saturating_add(2) {
+        let n = ctx.cumulative_pass_nr();
+        if n < pass.saturating_add(2) || (n < pass.saturating_add(4) && ctx.egui_wants_keyboard_input()) {
             ctx.output_mut(|o| {
-                o.ime.get_or_insert(egui::output::IMEOutput {
-                    purpose: egui::IMEPurpose::Normal,
-                    rect,
-                    cursor_rect: rect,
-                    should_interrupt_composition: false,
-                });
+                // Owned by the tap (a new context per tap), until the field takes the typing.
+                o.ime.get_or_insert(egui::output::IMEOutput::new(Id::unique((TAPPED, pass)), pass, egui::IMEPurpose::Normal, rect, rect));
             });
         } else {
-            ctx.data_mut(|d| d.remove::<(Rect, u64)>(Id::new(TAPPED)));
+            ctx.data_mut(|d| d.remove::<(Rect, u64)>(Id::unique(TAPPED)));
         }
     }
     let zones = if ctx.output(|o| o.ime.is_some()) { Vec::new() } else { shown_zones(ctx) };
-    ctx.data_mut(|d| d.insert_temp(Id::new(SHOWN), zones.clone()));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(SHOWN), zones.clone()));
     zones
 }
 
@@ -59,10 +58,10 @@ pub fn end_pass(ctx: &Context) -> Vec<Rect> {
 /// shell hands egui the tap ([`finger_events`]), and the keyboard stays up until the field there
 /// takes the typing. Returns the zone tapped, or none if no zone is there.
 pub fn tap_text_zone(ctx: &Context, p: Pos2) -> Option<Rect> {
-    let shown: Vec<Rect> = ctx.data(|d| d.get_temp(Id::new(SHOWN))).unwrap_or_default();
+    let shown: Vec<Rect> = ctx.data(|d| d.get_temp(Id::unique(SHOWN))).unwrap_or_default();
     let rect = shown.into_iter().find(|r| r.contains(p))?;
     let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|d| d.insert_temp(Id::new(TAPPED), (rect, pass)));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(TAPPED), (rect, pass)));
     ctx.request_repaint();
     Some(rect)
 }
@@ -98,7 +97,7 @@ const TAPPED: &str = "effectcraft.touch.tapped";
 fn shown_zones(ctx: &Context) -> Vec<Rect> {
     let pass = ctx.cumulative_pass_nr();
     let mut zones: Vec<(Rect, LayerId)> =
-        ctx.data(|d| d.get_temp::<(u64, Vec<(Rect, LayerId)>)>(Id::new(ZONES))).filter(|z| z.0 == pass).map(|z| z.1).unwrap_or_default();
+        ctx.data(|d| d.get_temp::<(u64, Vec<(Rect, LayerId)>)>(Id::unique(ZONES))).filter(|z| z.0 == pass).map(|z| z.1).unwrap_or_default();
     // The text fields: the clickable widgets with a text field's state. (A tap focuses them.)
     let clickable: Vec<(Id, Rect, LayerId)> = ctx.viewport(|v| {
         v.this_pass
