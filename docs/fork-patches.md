@@ -34,3 +34,4 @@ same change from the earlier rebase onto 0.14.0).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-12-08 | major | First version, for the merge of upstream `main` 43bdbfdf |
+| 2026-12-23 | minor | Merged upstream `main` cdb77433: `files::download` still sends to the chat under upstream's bounded render downloads; the worker error handler keeps `preventDefault`; no test names changed |
