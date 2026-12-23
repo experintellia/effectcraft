@@ -7,13 +7,20 @@ use std::borrow::Cow;
 
 use effectcraft_geom::{Mat3, Mat4, Vec3, vec2, vec3};
 use effectcraft_keyframe::{Value, evaluate, evaluate_orientation};
-use effectcraft_project::{Comp, ItemId, Layer, LayerId, LayerSource, Project, PropGroup, Property};
+use effectcraft_project::{Comp, ItemId, Layer, LayerId, LayerSource, Project, PropGroup, Property, Uid};
 use effectcraft_time::Tick;
 
 /// Expression evaluation hook (implemented by `effectcraft-expr`).
 pub trait ExprHost: Send + Sync {
     /// Evaluate the expression of `prop` (on `layer`, comp time `t`), given the keyframed value.
     fn eval(&self, ctx: &EvalCtx, layer: &Layer, prop: &Property, value: &Value) -> Result<Value, String>;
+    /// Whether evaluating the expression of `prop` (on `layer`, at `ctx.time`) meets a cycle through
+    /// the one of the property `watched`: one that needs its own value at the same time, `watched`
+    /// or one that `watched` needs. `None` when it did not, but an expression on the way stopped with
+    /// an error (out of time, for one), or this host can't tell.
+    fn cycles_through(&self, _ctx: &EvalCtx, _layer: &Layer, _prop: &Property, _watched: Uid) -> Option<bool> {
+        None
+    }
     /// Evaluate a text Expression Selector's Amount expression (on `prop`) for one unit:
     /// `textIndex` (1-based), `textTotal` and `selectorValue` (percent, per dimension) are
     /// defined. Returns the amount in percent per dimension.
@@ -289,10 +296,23 @@ impl<'a> EvalCtx<'a> {
 
     /// [`effect_bounds`] of a layer of this comp.
     pub fn effect_bounds(&self, layer: &Layer) -> ([f64; 2], [f64; 2]) {
+        effect_bounds_for(self.comp, layer, self.source_size(layer))
+    }
+    /// A 2D shape is transformed before its active effects, whose points are composition points.
+    /// Adjustment layers already run on the comp below; 3D layers keep their plane pipeline.
+    pub fn effects_in_comp(&self, layer: &Layer) -> bool {
+        comp_space_effects(layer) && layer.switches.effects && layer.effects().is_some_and(|effects| effects.groups().any(|effect| effect.enabled))
+    }
+    /// Raw source reads keep their layer-local coordinates before placement and effects.
+    pub(crate) fn source_effect_bounds(&self, layer: &Layer) -> ([f64; 2], [f64; 2]) {
         effect_bounds_of(self.comp, self.source_size(layer))
     }
     /// Effect space (see [`effect_bounds`]) → comp matrix.
     pub fn effect_to_comp(&self, layer: &Layer) -> Mat3 {
+        // Authored effect points keep their domain even when raster processing is bypassed.
+        if comp_space_effects(layer) {
+            return Mat3::IDENTITY;
+        }
         let o = self.effect_bounds(layer).1;
         self.layer_to_comp(layer).0 * Mat3::translate(vec2(o[0], o[1]))
     }
@@ -405,12 +425,29 @@ pub fn responsive_source_time(comp: &Comp, stretch: f64, elapsed: f64) -> Option
 }
 
 /// A layer's effect bounds ([`effectcraft_effects::EffectCtx::layer_size`]) and their top-left
-/// corner in layer coordinates: the source rectangle at (0, 0), or for layers without one
-/// (shape, text) a comp-sized rectangle centred on the layer's origin, which their content
-/// surrounds. Effects work in **effect space**, measured from that corner (After Effects' layer
-/// space for effect points: a shape layer's default effect point is its bounds' centre).
+/// corner. Effected 2D shapes use the composition rectangle at (0, 0). Other layers use their
+/// source rectangle, or a comp-sized rectangle centred on the layer origin when they have no
+/// fixed source size. Effect points are measured from the returned corner.
 pub fn effect_bounds(project: &Project, comp: &Comp, layer: &Layer) -> ([f64; 2], [f64; 2]) {
+    effect_bounds_for(comp, layer, source_size(project, layer))
+}
+
+/// The source-space effect domain, before layer placement. Historical project migrations
+/// use this domain even when current rendering places shape effects in composition space.
+pub fn source_effect_bounds(project: &Project, comp: &Comp, layer: &Layer) -> ([f64; 2], [f64; 2]) {
     effect_bounds_of(comp, source_size(project, layer))
+}
+
+fn comp_space_effects(layer: &Layer) -> bool {
+    matches!(layer.source, LayerSource::Shape)
+        && !layer.is_3d()
+        && !layer.switches.adjustment
+        && layer.effects().is_some_and(|effects| effects.groups().next().is_some())
+}
+
+fn effect_bounds_for(comp: &Comp, layer: &Layer, size: (u32, u32)) -> ([f64; 2], [f64; 2]) {
+    // This is the coordinate domain for authored effect points, not a clip of painted input.
+    if comp_space_effects(layer) { ([comp.width as f64, comp.height as f64], [0.0; 2]) } else { effect_bounds_of(comp, size) }
 }
 
 fn effect_bounds_of(comp: &Comp, size: (u32, u32)) -> ([f64; 2], [f64; 2]) {

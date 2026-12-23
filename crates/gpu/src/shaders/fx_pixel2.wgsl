@@ -10,7 +10,7 @@ fn fp2_inside(p: vec2<i32>) -> bool {
 // util::unpremul (colour 0 below alpha 1e-6).
 fn fp2_unpremul(p: vec4<f32>) -> vec3<f32> {
     if (p.w > 1e-6) {
-        return p.xyz / p.w;
+        return unpremul_rgb(p.xyz, p.w);
     }
     return vec3<f32>(0.0);
 }
@@ -364,7 +364,7 @@ fn fp2_point(@builtin(global_invocation_id) gid: vec3<u32>) {
         // f[0], f[1], f[2]: see fp2_cineon; u[0].y = conversion type, z = version 2.
         case 0u: {
             if (px.w > 0.0) {
-                let c = px.xyz / px.w;
+                let c = unpremul_rgb(px.xyz, px.w);
                 o = vec4<f32>(vec3<f32>(fp2_cineon(c.x), fp2_cineon(c.y), fp2_cineon(c.z)) * px.w, px.w);
             }
         }
@@ -386,7 +386,7 @@ fn fp2_point(@builtin(global_invocation_id) gid: vec3<u32>) {
         // utility::hdr_compress_pixel; f[0].x = blend t (Amount / 100).
         case 2u: {
             if (px.w > 0.0) {
-                let c = px.xyz / px.w;
+                let c = unpremul_rgb(px.xyz, px.w);
                 let t = P.f[0].x;
                 let y = max(0.30 * c.x + 0.59 * c.y + 0.11 * c.z, 0.0);
                 let comp = min(c * (1.0 / (1.0 + y)), vec3<f32>(1.0));
@@ -644,7 +644,11 @@ fn fp2_bump(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let px = textureLoad(src, p, 0);
     let glass = P.u[0].x != 0u;
-    if (px.w <= 0.0) {
+    let disp = P.f[0].y;
+    // Only CC Glass displacement can move content into a transparent pixel; without it the
+    // shading below cannot change one, so skip the height and light work.
+    let displace = glass && disp != 0.0 && P.f[0].z != 0.0;
+    if (!displace && px.w <= 0.0) {
         textureStore(out, p, select(px, vec4<f32>(0.0), glass));
         return;
     }
@@ -661,18 +665,20 @@ fn fp2_bump(@builtin(global_invocation_id) gid: vec3<u32>) {
         let vl = max(sqrt(v.x * v.x + v.y * v.y + v.z * v.z), 1e-6);
         l = v / vl;
     }
-    var c = fp2_unpremul(px);
+    // CC Glass displacement moves the whole pixel, alpha included (stylize3::glass).
+    var s = px;
     if (glass) {
-        let disp = P.f[0].y;
-        if (disp != 0.0 && P.f[0].z != 0.0) {
-            let s = sample_bilinear_clamped(src, fx + n.x * disp, fy + n.y * disp);
-            if (s.w > 0.0) {
-                c = fp2_unpremul(s);
-            }
+        if (displace) {
+            s = sample_bilinear_clamped(src, fx + n.x * disp, fy + n.y * disp);
+        }
+        if (s.w <= 0.0) {
+            textureStore(out, p, vec4<f32>(0.0));
+            return;
         }
     }
+    let c = fp2_unpremul(s);
     let o = fp2_shade(c, n, l);
-    textureStore(out, p, vec4<f32>(o * px.w, px.w));
+    textureStore(out, p, vec4<f32>(o * s.w, s.w));
 }
 
 // ---------------------------------------------------------------- CC HexTile (stylize3::hextile)
@@ -771,8 +777,8 @@ fn fp2_io_est(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let fs = textureLoad(src, p, 0);
     let bs = textureLoad(aux, p, 0);
-    let fc = fs.xyz / max(fs.w, 1e-6);
-    let bc = bs.xyz / max(bs.w, 1e-6);
+    let fc = unpremul_rgb(fs.xyz, max(fs.w, 1e-6));
+    let bc = unpremul_rgb(bs.xyz, max(bs.w, 1e-6));
     let d = fc - bc;
     let dd = d.x * d.x + d.y * d.y + d.z * d.z;
     if (dd < 1e-6) {

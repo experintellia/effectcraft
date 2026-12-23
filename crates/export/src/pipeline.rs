@@ -255,6 +255,7 @@ impl Beside {
 /// A job being exported: the job, the project with the Render Settings overrides applied, the
 /// job's layer cache and per-frame timing for the render log.
 pub(crate) struct Cx<'a> {
+    pub vector_failure: std::sync::OnceLock<String>,
     pub job: &'a Job<'a>,
     pub project: Project,
     /// Processed layer buffers shared by the job's frames, as the viewer's layer cache: static
@@ -277,7 +278,8 @@ pub(crate) struct Cx<'a> {
     pub frame_times: Option<Mutex<Vec<(u64, f64)>>>,
     /// Files written to an overflow folder.
     pub overflowed: Mutex<Vec<String>>,
-    written: Mutex<Vec<String>>,
+    written: Mutex<out::Written>,
+    pending: out::Pending,
     /// Busy time per stage, for the log's timing line (#3713).
     phases: Phases,
 }
@@ -401,6 +403,7 @@ impl<'a> Cx<'a> {
             caches.of(r).set_gate(job.accel.and_then(|a| a.miss_gate()));
         }
         let cx = Cx {
+            vector_failure: Default::default(),
             job,
             project,
             caches,
@@ -411,7 +414,8 @@ impl<'a> Cx<'a> {
             cpu_frames: Mutex::new(None),
             frame_times,
             overflowed: Mutex::new(vec![]),
-            written: Mutex::new(vec![]),
+            written: Mutex::default(),
+            pending: out::Pending::new(job.options.strict_sink_budget),
             phases: Phases::default(),
         };
         if let Some(c) = cx.fixed_choice(std::env::var(RENDERER_ENV).ok().as_deref()) {
@@ -566,6 +570,7 @@ impl<'a> Cx<'a> {
             draft: s.quality == RenderQuality::Draft,
             // Output renders always look through the comp's active camera.
             view: None,
+            camera: None,
             backend,
             roi: None,
             nested_switches: self.job.nested_switches,
@@ -575,6 +580,9 @@ impl<'a> Cx<'a> {
             proxy: s.proxy_use,
         };
         let mut r = Renderer::new(&self.project, self.job.footage, opts);
+        if self.job.options.strict_footage {
+            r.vector_failure = Some(&self.vector_failure);
+        }
         r.expr = self.job.expr;
         r.accel = self.job.accel;
         r.cache = Some(self.caches.of(on));
@@ -922,6 +930,9 @@ impl<'a> Cx<'a> {
 
     /// Output frames `ks` for the H.264 encoder: the accelerator's planes
     /// ([`Cx::yuv420_frame`]) where it can, otherwise `fallback` of the frame rendered as usual.
+    /// `fallback` (the conversion to 4:2:0) runs as part of rendering the frame, so a job that
+    /// measures its compositor ([`Cx::probe`]) times the CPU's frames with their conversion, as
+    /// the accelerator's planes already include theirs (#3725).
     pub(crate) fn h264_frames<T: Send>(
         &self,
         comp: &Comp,
@@ -935,11 +946,11 @@ impl<'a> Cx<'a> {
         let t = Instant::now();
         let out = self.render_frames(
             ks,
-            |k, on| self.yuv420_frame(comp, k, w, h, on).ok_or_else(|| self.frame_on(comp, k, on)),
-            |k, r| match r {
-                Ok(p) => planes(p),
-                Err(img) => fallback(k, img),
+            |k, on| match self.yuv420_frame(comp, k, w, h, on) {
+                Some(p) => planes(p),
+                None => fallback(k, self.frame_on(comp, k, on)),
             },
+            |_, frame| frame,
         );
         self.phases.add(Stage::Render, t);
         out
@@ -1001,26 +1012,53 @@ impl<'a> Cx<'a> {
     /// Open a file and remember ownership for the cleanup of an export that does not finish
     /// (including overflow paths).
     pub fn create(&self, path: &str) -> crate::Result<out::Out<'_>> {
-        let file = out::create(self.sink, path)?;
-        if self.sink.is_none() {
-            self.written.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(path.to_owned());
+        if self.sink.is_some() {
+            if self.job.options.strict_footage {
+                return Ok(out::Out::Mem {
+                    path: path.to_owned(),
+                    cur: Default::default(),
+                    delivery: out::Delivery::AfterSuccess(&self.pending),
+                    budget: self.job.options.sink_budget,
+                });
+            }
+            return out::create(self.sink, self.job.options.sink_budget, path);
         }
-        Ok(file)
+        self.written().stream(path, self.job.options.strict_footage)
     }
 
-    /// Remove every file [`Cx::create`] opened: an export that did not finish leaves none of
-    /// them behind (a file already gone is fine). Returns the first file that could not be
-    /// removed, with why (`"<path>: <error>"`).
-    pub fn remove_written_outputs(&self) -> Option<String> {
-        let mut failure = None;
-        for path in self.written.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter() {
-            if let Err(e) = std::fs::remove_file(path)
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                failure.get_or_insert_with(|| format!("{path}: {e}"));
+    fn written(&self) -> std::sync::MutexGuard<'_, out::Written> {
+        self.written.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn write_frame(&self, path: &str, data: &[u8]) -> crate::Result<u64> {
+        use std::io::Write;
+        let mut file = if self.sink.is_some() {
+            self.create(path)?
+        } else {
+            match self.written().frame(path, self.job.options.strict_footage, data)? {
+                Some(file) => file,
+                None => return Ok(data.len() as u64),
+            }
+        };
+        file.write_all(data).map_err(crate::io)?;
+        file.finish()
+    }
+
+    /// All writers have closed and even the last frame passed strict checks.
+    pub fn publish_replacements(&self) -> crate::Result<()> {
+        self.written().publish(self.job.options.stop)?;
+        if let Some(sink) = self.sink {
+            // A receiver cannot recall a download. Commit the entire module
+            // after the final stop check and release the lock before callbacks.
+            for (path, bytes) in self.pending.take() {
+                sink(&path, bytes);
             }
         }
-        failure
+        Ok(())
+    }
+
+    pub fn remove_written_outputs(&self) -> Option<String> {
+        self.written().remove()
     }
 
     /// Whether Skip Existing finds `path` already written: at its own place or, with Use Storage
@@ -1056,11 +1094,13 @@ impl<'a> Cx<'a> {
     }
 
     /// Write the render log next to the output, as the Log setting asks. Returns its path.
-    pub fn write_log(&self, result: &Result<crate::Report, crate::ExportError>, seconds: f64, timing: Option<&RenderTiming>) -> Option<String> {
+    /// A requested sink log must fit a successful job's budget; a failed job's
+    /// diagnostic is best effort and must not replace the render failure.
+    pub fn write_log(&self, result: &Result<crate::Report, crate::ExportError>, seconds: f64, timing: Option<&RenderTiming>) -> crate::Result<Option<String>> {
         let level = self.job.options.log;
         // Errors Only: a log for failures (a user stop is not an error).
         if level == RenderLog::ErrorsOnly && matches!(result, Ok(_) | Err(crate::ExportError::Cancelled)) {
-            return None;
+            return Ok(None);
         }
         let comp = self.comp();
         let path = log_path(self.job.path);
@@ -1112,10 +1152,26 @@ impl<'a> Cx<'a> {
                 s.push_str(&format!("  Frame {} ({:.3} s): rendered in {:.1} ms\n", f0 + i as i64, t.seconds(), secs * 1000.0));
             }
         }
-        let mut f = self.create(&path).ok()?;
-        std::io::Write::write_all(&mut f, s.as_bytes()).ok()?;
-        f.finish().ok()?;
-        Some(path)
+        if let (Some(sink), Some(budget)) = (self.sink, self.job.options.sink_budget) {
+            return match budget.reserve_log(s.len() as u64) {
+                Ok(()) => {
+                    sink(&path, s.into_bytes());
+                    Ok(Some(path))
+                }
+                Err(_) if result.is_err() => Ok(None),
+                Err(e) => Err(crate::io(format!("cannot write render log {path}: {e}"))),
+            };
+        }
+        // A diagnostic log is independent of the render, even on failure.
+        #[cfg(unix)]
+        if self.sink.is_none() && !self.written().reserve_log(&path, self.job.options.strict_footage) {
+            return Ok(None);
+        }
+        if let Err(error) = out::write_diagnostic(self.sink, &path, s.as_bytes()) {
+            log::warn!(target: "effectcraft_export", "Skipped render log {path}: {error}");
+            return Ok(None);
+        }
+        Ok(Some(path))
     }
 }
 
@@ -1679,6 +1735,80 @@ mod tests {
             assert!(later.iter().all(|on| *on == crate::JobRenderer::Gpu));
             assert_eq!(Cx::new(&job).backend(), crate::JobRenderer::Gpu, "the next output module follows");
         }
+    }
+
+    /// An accelerator whose planes come back converted to 4:2:0 after a short wait (the GPU).
+    struct QuickPlanes {
+        wait: std::time::Duration,
+        len: usize,
+    }
+    impl effectcraft_render::Accelerator for QuickPlanes {
+        fn name(&self) -> String {
+            "planes".into()
+        }
+        fn comp_frame(&self, _r: &Renderer, _comp: effectcraft_project::ItemId, _t: Tick) -> Option<Image> {
+            None
+        }
+        fn comp_frame_yuv420(&self, _r: &Renderer, _comp: effectcraft_project::ItemId, _t: Tick, _bg: [f32; 3]) -> Option<Vec<u8>> {
+            std::thread::sleep(self.wait);
+            Some(vec![0; self.len])
+        }
+        fn supports_effect(&self, _id: &str) -> bool {
+            false
+        }
+        fn effects(&self, _chain: &[effectcraft_render::FxStep], _buf: &effectcraft_effects::Buf, _levels: Option<f32>) -> Option<effectcraft_effects::Buf> {
+            None
+        }
+    }
+
+    /// #3725: the GPU's H.264 frames come back converted to 4:2:0, so the CPU's frames are timed
+    /// with their conversion too. A near-empty comp renders on the CPU in no time, but its
+    /// frames convert slowly here: Auto must not pick the CPU on the render alone.
+    #[test]
+    fn auto_times_the_cpus_h264_frames_with_their_conversion() {
+        if overridden(&[RENDERER_ENV]) {
+            return;
+        }
+        use effectcraft_project::render_queue::{OutputFormat, OutputModule, RenderSettings};
+        let (settings, output) = (RenderSettings::default(), OutputModule::for_format(OutputFormat::H264));
+        let mut p = Project::default();
+        p.settings.gpu_acceleration = true;
+        let comp = Comp::new(16, 8, effectcraft_time::FrameRate::FPS_25, Tick::from_seconds_f64(1.0));
+        let cid = p.add_item("Comp", effectcraft_color::Label::Sandstone, None, effectcraft_project::ItemKind::Comp(comp.into()));
+        let accel = QuickPlanes { wait: std::time::Duration::from_millis(10), len: 16 * 8 + 2 * 8 * 4 };
+        let shared = Mutex::new(None);
+        let job = Job {
+            project: &p,
+            footage: &effectcraft_render::NoFootage,
+            expr: None,
+            accel: Some(&accel),
+            comp: cid,
+            settings: &settings,
+            output: &output,
+            path: "/h/f.mp4",
+            sink: None,
+            nested_switches: true,
+            options: crate::JobOptions { renderer: Some(&shared), ..Default::default() },
+        };
+        let cx = Cx::new(&job);
+        let comp = cx.comp().expect("the comp").clone();
+        let out = cx.h264_frames(
+            &comp,
+            (0..12).collect(),
+            16,
+            8,
+            |planes| planes.len(),
+            |_, _img| {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                0
+            },
+        );
+        let choice = cx.choice().expect("measured");
+        assert_eq!(choice.renderer, crate::JobRenderer::Gpu, "{choice:?}");
+        assert!(choice.cpu_ms.is_some_and(|c| c >= 20.0), "the CPU's time left out its conversion: {choice:?}");
+        // Every frame is encoded once: the CPU's measured frames are dropped, the GPU's kept.
+        assert_eq!(out.len(), 12);
+        assert!(out.iter().all(|n| *n == 16 * 8 + 2 * 8 * 4), "{out:?}");
     }
 
     #[test]
