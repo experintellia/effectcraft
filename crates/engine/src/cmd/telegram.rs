@@ -121,6 +121,9 @@ fn export_webm(s: &Session, cid: ItemId, comp: &Comp, path: &str, emoji: bool, p
     let mut bytes = 0;
     for _ in 0..WEBM_TRIES {
         let job = ExportJob {
+            strict_footage: false,
+            stop: None,
+            staged_timeline: false,
             project: &s.project,
             footage: s.footage.as_ref(),
             expr: s.expr.as_deref(),
