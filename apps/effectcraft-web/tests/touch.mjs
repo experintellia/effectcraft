@@ -33,7 +33,9 @@ const style = () => {
     get: (o, k) => (k === "setProperty" ? (p, v) => (o[p] = v) : k === "removeProperty" ? (p) => delete o[p] : o[k]),
   });
 };
+// eframe creates its text input with `pointer-events: none` (the storytold egui fork).
 const input = { tagName: "INPUT", style: style() };
+input.style.setProperty("pointer-events", "none");
 const canvas = { tagName: "CANVAS", offsetLeft: 0, offsetTop: 0, nextElementSibling: input, getBoundingClientRect: () => ({ left: 10, top: 20 }) };
 
 /// Dispatch a `type` event on `target`; returns whether it was prevented.
@@ -132,14 +134,15 @@ assert.equal(fire("contextmenu", input), true);
 fire("focusin", input);
 assert.deepEqual([taps, touches], [[], []]);
 
-// The input lies over the fields, clipped to them; with none it shrinks back.
+// The input lies over the fields, clipped to them, and takes the touches there (a tap must land
+// on it, not on the canvas, or iOS raises no keyboard); with none it shrinks back and lets them by.
 host.touchCover(new Float32Array([10, 20, 100, 18, 40, 60, 50, 20]));
 assert.deepEqual(
-  [input.style.left, input.style.top, input.style.width, input.style.height, input.style["clip-path"]],
-  ["10px", "20px", "100px", "60px", "path('M0 0h100v18h-100zM30 40h50v20h-50z')"],
+  [input.style.left, input.style.top, input.style.width, input.style.height, input.style["clip-path"], input.style["pointer-events"]],
+  ["10px", "20px", "100px", "60px", "path('M0 0h100v18h-100zM30 40h50v20h-50z')", "auto"],
 );
 host.touchCover(new Float32Array([]));
-assert.deepEqual([input.style.width, input.style.height, input.style["clip-path"]], ["1px", "1px", undefined]);
+assert.deepEqual([input.style.width, input.style.height, input.style["clip-path"], input.style["pointer-events"]], ["1px", "1px", undefined, "none"]);
 
 // iOS's pan to keep the focused input in view is undone once nothing types.
 globalThis.scrollY = 120;

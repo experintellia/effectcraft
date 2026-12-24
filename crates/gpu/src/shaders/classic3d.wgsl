@@ -32,7 +32,8 @@ struct Plane {
     ints: vec4<u32>,
     // Casts shadows, accepts shadows (0 off, 1 on, 2 only), layer id, stack order.
     ints2: vec4<u32>,
-    // Track matte (index + 1; 0 = none), dissolve seed.
+    // Track matte (index + 1; 0 = none), dissolve seed, motion-blur sub-samples requested
+    // (≥ the geometry count: sub-samples with no geometry still weigh 1 / requested).
     ints3: vec4<u32>,
 }
 
@@ -199,6 +200,12 @@ fn attenuation(l: u32, p: vec3<f32>) -> f32 {
     return k;
 }
 
+// compose::shadow_taps: samples per side of the Shadow Diffusion kernel.
+fn shadow_taps(r_px: f32) -> u32 {
+    let n = clamp(u32(ceil(2.0 * r_px / 1.5)), 3u, 15u);
+    return n | 1u;
+}
+
 // compose::occlusion: RGB transmittance of light `l` reaching `p` past caster `c`.
 fn occlusion(c: u32, p: vec3<f32>, l: u32) -> vec3<f32> {
     let pl = planes[c];
@@ -243,9 +250,14 @@ fn occlusion(c: u32, p: vec3<f32>, l: u32) -> vec3<f32> {
     if (r * pl.tex.z < 0.5) {
         px = texel(c, hit.x, hit.y);
     } else {
-        for (var j = -1; j <= 1; j++) {
-            for (var i = -1; i <= 1; i++) {
-                px += texel(c, hit.x + f32(i) * r * 0.66, hit.y + f32(j) * r * 0.66) / 9.0;
+        // compose::shadow_taps: n × n box filter over the penumbra square.
+        let n = shadow_taps(r * pl.tex.z);
+        let step = 2.0 * r / f32(n);
+        let h = i32(n / 2u);
+        let w = 1.0 / f32(n * n);
+        for (var j = -h; j <= h; j++) {
+            for (var i = -h; i <= h; i++) {
+                px += texel(c, hit.x + f32(i) * step, hit.y + f32(j) * step) * w;
             }
         }
     }
@@ -255,16 +267,14 @@ fn occlusion(c: u32, p: vec3<f32>, l: u32) -> vec3<f32> {
     }
     let tr = pl.mat1.y;
     let dark = li.shadow.x;
-    var o = vec3<f32>(1.0);
-    for (var k = 0; k < 3; k++) {
-        var st = 0.0;
-        if (px.w > 0.0) {
-            st = clamp(px[k] / px.w, 0.0, 1.0);
-        }
-        let through = (1.0 - alpha) + alpha * tr * st;
-        o[k] = 1.0 - dark * (1.0 - through);
+    // Per channel, as whole vectors: FXC (DirectX 12) can't write a vector component through a
+    // loop index without unrolling every loop around the call, and fails (#613).
+    var st = vec3<f32>(0.0);
+    if (px.w > 0.0) {
+        st = clamp(unpremul_rgb(px.xyz, px.w), vec3<f32>(0.0), vec3<f32>(1.0));
     }
-    return o;
+    let through = (1.0 - alpha) + alpha * tr * st;
+    return 1.0 - dark * (1.0 - through);
 }
 
 fn shadow_of(it: u32, l: u32, p: vec3<f32>) -> vec3<f32> {
@@ -294,7 +304,7 @@ fn shade_texel(it: u32, g: u32, u: f32, v: f32, t: vec4<f32>) -> vec4<f32> {
     }
     let gm = geos[g];
     let a = t.w;
-    let rgb = t.xyz / a;
+    let rgb = unpremul_rgb(t.xyz, a);
     let p = affine(gm.w0, gm.w1, gm.w2, vec3<f32>(u, v, 0.0));
     var to_viewer: vec3<f32>;
     if (gm.eye.w > 0.5) {
@@ -415,8 +425,10 @@ fn classic3d(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (!hit) {
             continue;
         }
-        if (ng > 1u) {
-            acc *= 1.0 / f32(ng);
+        // Normalized by the requested sub-samples, not the ones with geometry (`ng`), as on the CPU.
+        let ns = max(pl.ints3.z, ng);
+        if (ns > 1u) {
+            acc *= 1.0 / f32(ns);
         }
         let m = pl.ints3.x;
         if (m != 0u) {

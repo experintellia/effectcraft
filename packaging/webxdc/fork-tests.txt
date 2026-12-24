@@ -1,0 +1,40 @@
+# Regression tests for the fork's own changes (docs/fork-patches.md). One per line:
+#   cargo <package> <exact test name as `cargo test -p <package> -- --list` prints it>
+#   node <path to .mjs test>
+# A merge from upstream keeps every one of these passing.
+
+# 6bddf274 / 0dcfe494 Telegram sticker export
+cargo effectcraft-host telegram_sticker::a_shape_sticker_exports_as_tgs
+cargo effectcraft-host telegram_sticker::a_30_fps_comp_is_written_at_60_fps_with_its_key_times
+cargo effectcraft-host telegram_sticker::a_shape_sticker_exports_as_webm_with_alpha_and_no_audio
+cargo effectcraft-host telegram_sticker::stickers_breaking_telegram_limits_report_problems_and_write_nothing
+cargo effectcraft-host telegram_sticker::the_command_survives_empty_and_hostile_params
+cargo effectcraft-project render_templates::tests::telegram_sticker_templates_fit_512_and_cap_three_seconds
+cargo effectcraft-project render_templates::tests::builtins_defaults_and_round_trip
+cargo effectcraft-engine tests::stubs::templates_save_apply_default_and_persist
+cargo effectcraft-lottie tgs::tests::crc32_matches_the_check_value
+cargo effectcraft-ui-egui panels::dialogs::tests::telegram_sticker_dialog_opens_with_the_checks
+
+# 10966ed6 / 5fc9c3c1 hidden commands; Home screen at phone width (19724d6e: reveal commands hidden)
+cargo effectcraft-ui-egui menus::tests::hidden_commands_leave_the_menus_and_are_refused
+cargo effectcraft-ui-egui ui_phone_width::home_pages_fit_a_phone
+
+# a4264ef4 / 069a5af3 Animated Sticker template
+cargo effectcraft-engine home::templates::tests::animated_sticker_passes_the_telegram_checks
+
+# a1b7ce17 / 95d53b39, 87703a1e / 115614bc, 9acec689 / 4450cfec loading bar, timings in About, start errors
+node apps/effectcraft-web/tests/loading.mjs
+cargo effectcraft-ui-egui panels::dialogs::tests::about_shows_the_hosts_note
+
+# c01b9768 / d7f6238c, f657537b / 5aa83fd1 touch typing and taps
+node apps/effectcraft-web/tests/touch.mjs
+cargo effectcraft-ui-egui ui_touch_typing::a_tap_on_the_input_over_a_hot_value_types_into_it_with_the_keyboard_up
+cargo effectcraft-ui-egui ui_touch_typing::a_tap_on_the_input_over_a_search_field_focuses_it
+cargo effectcraft-ui-egui ui_touch_typing::a_tap_that_starts_no_typing_lets_the_kept_keyboard_go
+cargo effectcraft-ui-egui ui_touch_typing::no_text_input_between_the_fields
+cargo effectcraft-ui-egui ui_touch_typing::a_drag_from_the_input_over_a_hot_value_scrubs_it
+cargo effectcraft-ui-egui ui_touch_typing::no_text_input_over_fields_a_dialog_covers
+cargo effectcraft-ui-egui ui_touch_typing::no_text_input_over_a_field_a_popup_covers_in_part
+
+# 19724d6e footage survives reopening (wasm paths)
+cargo effectcraft-engine footage::doc_path::tests::rooted_paths_count_as_absolute_on_wasm

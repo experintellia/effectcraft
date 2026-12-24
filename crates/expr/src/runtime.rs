@@ -2,7 +2,7 @@
 //! the native functions, and the request/miss bookkeeping (see [`crate::host`]).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::mem::ManuallyDrop;
 
 use boa_engine::object::builtins::JsArray;
@@ -51,6 +51,10 @@ thread_local! {
     pub static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
     /// Script runs since the outermost evaluation on this thread began (nested ones included).
     pub static RUNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Evaluations begun on this thread, to number them (`Begin::evaluation`).
+    pub static EVALUATIONS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Stack address where the current script run began (0: none; see [`native_stack`]).
+    static STACK_BASE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -64,6 +68,9 @@ struct Runtime {
     scripts: HashMap<String, Result<Script, String>>,
     begin: JsObject,
     finish: JsObject,
+    /// The global names the prelude locks against rebinding (#2133), which an expression may
+    /// still write for itself (#5087): see [`Runtime::script`].
+    locked: HashSet<String>,
 }
 
 /// Per-evaluation inputs for `__begin`.
@@ -79,6 +86,9 @@ pub struct Begin<'a> {
     /// Text Expression Selector `[textIndex, textTotal]` and `selectorValue` (percent).
     pub text_sel: [f64; 2],
     pub selector: [f64; 3],
+    /// Numbers the evaluation: the runs again of one evaluation share it, another evaluation (a
+    /// nested one included) has its own.
+    pub evaluation: f64,
 }
 
 /// Outcome of one script run.
@@ -172,6 +182,13 @@ fn native_host(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsV
             t: secs(num(args, 4, ctx)?),
             pre: arg(args, 5).to_boolean(),
         },
+        17 => Req::DocLayout {
+            comp: id(args, 1, ctx)?,
+            layer: id(args, 2, ctx)?,
+            path: string(args, 3, ctx)?,
+            t: secs(num(args, 4, ctx)?),
+            pre: arg(args, 5).to_boolean(),
+        },
         11 => Req::Footage { name: string(args, 1, ctx)? },
         12 => Req::FootageData { name: string(args, 1, ctx)? },
         13 => Req::Sample {
@@ -186,6 +203,7 @@ fn native_host(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsV
         },
         14 => Req::Project,
         15 => Req::SourceInfo { comp: id(args, 1, ctx)?, layer: id(args, 2, ctx)? },
+        18 => Req::SourceTime { comp: id(args, 1, ctx)?, layer: id(args, 2, ctx)?, t: secs(num(args, 3, ctx)?) },
         16 => Req::Ancestor { comp: id(args, 1, ctx)?, layer: id(args, 2, ctx)?, path: string(args, 3, ctx)?, up: num(args, 4, ctx)? as i64 },
         _ => return Err(JsNativeError::typ().with_message("unknown host request").into()),
     };
@@ -232,17 +250,54 @@ fn native_random(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<J
     Ok(JsValue::from(noise::unit(noise::mix(&parts))))
 }
 
+/// Stack a script run may use below [`run`] for natives that recurse once per level of a nested
+/// value (`join`, `JSON.stringify`, …; the prelude calls [`native_stack`] per level). It is the
+/// same on every thread, so a value converts or fails alike in preview, export and commands.
+/// Expressions run on render, export and diagnostics threads (2 MiB, std and rayon's default)
+/// and on the main thread for commands and syntax checks (1 MiB on Windows). A debug build
+/// stops the nested-value tests within a fresh 512 KiB thread, which leaves the main thread
+/// 512 KiB for its callers. The parser's limit ([`crate::rewrite::MAX_NESTING`]) is the tighter
+/// one there: 30 levels need about 1 MiB in debug builds. On wasm32 the address of a local is on
+/// the shadow stack, not the engine's call stack, so this measures nothing useful there.
+const NATIVE_STACK: usize = 256 << 10;
+
+/// An address on the current stack (on wasm32, the shadow stack).
+fn stack_here() -> usize {
+    let marker = 0u8;
+    std::hint::black_box(&marker) as *const u8 as usize
+}
+
+/// `__stack()`: throw once the current run has used [`NATIVE_STACK`] (values nested so deeply
+/// would overflow the stack, which aborts the app).
+fn native_stack(_: &JsValue, _: &[JsValue], _: &mut Context) -> JsResult<JsValue> {
+    let base = STACK_BASE.with(|b| b.get());
+    if base != 0 && base.abs_diff(stack_here()) > NATIVE_STACK {
+        return Err(JsNativeError::range().with_message("value is nested too deeply").into());
+    }
+    Ok(JsValue::undefined())
+}
+
+/// `__nest(src)`: throw when source handed to `eval` / `Function` at run time nests deeper than
+/// the parser's stack allows (the expression text itself is checked before it is compiled).
+fn native_nesting(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+    let src = string(args, 0, ctx)?;
+    crate::rewrite::check_plain_nesting(&src).map_err(|e| JsNativeError::range().with_message(e.trim_start_matches("Error: ").to_string()))?;
+    Ok(JsValue::undefined())
+}
+
 impl Runtime {
     fn new() -> Result<Runtime, String> {
         let mut ctx = Context::default();
         let limits = ctx.runtime_limits_mut();
         limits.set_loop_iteration_limit(LOOP_LIMIT);
         limits.set_recursion_limit(400);
-        let natives: [(JsString, usize, fn(&JsValue, &[JsValue], &mut Context) -> JsResult<JsValue>); 4] = [
+        let natives: [(JsString, usize, fn(&JsValue, &[JsValue], &mut Context) -> JsResult<JsValue>); 6] = [
+            (js_string!("__stack"), 0, native_stack),
             (js_string!("__h"), 6, native_host),
             (js_string!("__wig"), 8, native_wiggle),
             (js_string!("__noise"), 3, native_noise),
             (js_string!("__rnd"), 6, native_random),
+            (js_string!("__nest"), 1, native_nesting),
         ];
         for (name, len, f) in natives {
             ctx.register_global_callable(name, len, NativeFunction::from_fn_ptr(f)).map_err(|e| e.to_string())?;
@@ -253,8 +308,17 @@ impl Runtime {
             global.get(name, ctx).ok().and_then(|v| v.as_object()).ok_or_else(|| "expression prelude: missing function".to_string())
         };
         let begin = func(js_string!("__begin"), &mut ctx)?;
+        // The `__` helpers stay out: rewritten code calls them by name. `undefined`, `NaN` and
+        // `Infinity` are read-only in every JavaScript, so a `var` of one stays a no-op as there.
+        let locked = ctx
+            .eval(Source::from_bytes(
+                "Object.getOwnPropertyNames(globalThis).filter(function (k) { var d = Object.getOwnPropertyDescriptor(globalThis, k); \
+                 return k.slice(0, 2) !== '__' && k !== 'undefined' && k !== 'NaN' && k !== 'Infinity' && 'value' in d && !d.writable; }).join(' ')",
+            ))
+            .map_err(|e| format!("expression prelude: {e}"))?;
+        let locked = locked.as_string().map(|s| s.to_std_string_escaped()).unwrap_or_default().split(' ').filter(|n| !n.is_empty()).map(String::from).collect();
         let finish = func(js_string!("__finish"), &mut ctx)?;
-        Ok(Runtime { ctx, scripts: HashMap::new(), begin, finish })
+        Ok(Runtime { ctx, scripts: HashMap::new(), begin, finish, locked })
     }
 
     fn script(&mut self, text: &str) -> Result<Script, String> {
@@ -269,7 +333,37 @@ impl Runtime {
         // frame: boa leaves the stack of the inner frames behind when an exception leaves the
         // script from a nested call (every host request does), and the thread's runtime would
         // fail every expression with "reached the maximum stack size" after a few hundred.
-        let src = format!("try{{{}\n}}catch(__e){{throw __e}}", crate::rewrite::rewrite(text));
+        //
+        // User code runs at global scope, where `var length = 5` or `length = 5` names the
+        // prelude's `length`, which is locked so that no expression can rebind it for the next
+        // (#2133): the write would be dropped. An expression that may write a locked name runs
+        // inside `with` an object of its own holding those names, made afresh by each run, so its
+        // writes land there (#5087). Each starts as the global's value, as a `var` of an existing
+        // global keeps it, so a name listed but never written reads the same value as without the
+        // object. They cannot be deleted, as a `var` cannot: a `delete` would uncover the locked global.
+        // Known limit: a plain call through a listed name (`f()`, `` f`…` ``) gets the object as
+        // `this`, as under any `with`, where without it the function would get `undefined` (the
+        // global object, in a sloppy-mode function). That holds for a name listed but never
+        // written too. The scan (`written_names`) leaves out what it can tell is never written (a
+        // template's text, a name a destructuring pattern calls or reads a member of), but keeps a
+        // name wherever leaving it out could miss a write, with no scope analysis: a function's
+        // own `var`, a `let` or `const`, the names a destructuring default reads, everything after
+        // a template substitution whose end is not certain (a regex in it, or a `/` after a `)` that
+        // may close a control header, a `}` that may end a block, `++`, `--` or `of`; a division
+        // after a value, `${Math.round(time / 2)}`, is certain). Rewriting the calls to detach the
+        // object (`(0,f)()`) was tried and dropped: it cannot tell them from the calls a `with` of
+        // the user's own supplies a receiver to, and it broke private names (`this.#f()`).
+        // The others run as before: `with` slows every name lookup in its body.
+        let own: HashSet<String> = crate::rewrite::written_names(text).into_iter().filter(|n| self.locked.contains(n)).collect();
+        let code = crate::rewrite::rewrite(text);
+        let src = if own.is_empty() {
+            format!("try{{{code}\n}}catch(__e){{throw __e}}")
+        } else {
+            let mut sorted: Vec<&String> = own.iter().collect();
+            sorted.sort();
+            let props = sorted.iter().map(|n| format!("{n}:{{value:{n},writable:true,enumerable:true}}")).collect::<Vec<_>>().join(",");
+            format!("try{{with(Object.create(null,{{{props}}})){{{code}\n}}}}catch(__e){{throw __e}}")
+        };
         let s = Script::parse(Source::from_bytes(src.as_bytes()), None, &mut self.ctx).map_err(|e| format_error(&e.to_string(), line_count(text)));
         self.scripts.insert(text.to_string(), s.clone());
         s
@@ -293,6 +387,7 @@ impl Runtime {
             JsValue::from(b.text_sel[0]),
             JsValue::from(b.text_sel[1]),
             to_js(&crate::host::Resp::List(b.selector.iter().map(|x| crate::host::Resp::Num(*x)).collect()), ctx),
+            JsValue::from(b.evaluation),
         ];
         if let Err(e) = self.begin.call(&JsValue::undefined(), &args, ctx) {
             return Run::Done(Err(format_error(&e.to_string(), line_count(text))));
@@ -361,6 +456,9 @@ pub fn out_of_time() -> bool {
     }
 }
 
+/// Levels of nested arrays a script result keeps.
+const MAX_DETACH: usize = 4;
+
 /// Copy a JS value out of the heap.
 fn detach(v: &JsValue, ctx: &mut Context, depth: usize) -> Result<Out, String> {
     if v.is_undefined() {
@@ -380,7 +478,7 @@ fn detach(v: &JsValue, ctx: &mut Context, depth: usize) -> Result<Out, String> {
     }
     let err = |e: boa_engine::JsError| format_error(&e.to_string(), usize::MAX);
     if let Some(o) = v.as_object() {
-        if o.is_array() && depth < 4 {
+        if o.is_array() && depth < MAX_DETACH {
             let arr = JsArray::from_object(o).map_err(err)?;
             let n = arr.length(ctx).map_err(err)?.min(1 << 16);
             let mut out = Vec::with_capacity(n as usize);
@@ -407,6 +505,11 @@ fn detach(v: &JsValue, ctx: &mut Context, depth: usize) -> Result<Out, String> {
             let closed = o.get(js_string!("__closed"), ctx).map_err(err)?.to_boolean();
             return Ok(Out::Path { points, ins, outs, closed });
         }
+    }
+    // Below the levels detached above, an object's text could be its whole nested content
+    // (`String([[[…]]])`), converted by natives that recurse once per level.
+    if depth >= MAX_DETACH && v.is_object() {
+        return Ok(Out::Object("[object]".into()));
     }
     Ok(Out::Object(v.to_string(ctx).map(|s| s.to_std_string_escaped()).unwrap_or_default()))
 }
@@ -443,8 +546,9 @@ fn format_error(msg: &str, max_line: usize) -> String {
     }
 }
 
+/// Lines as JavaScript counts them (`\r` and U+2028 / U+2029 end a line too).
 fn line_count(text: &str) -> usize {
-    text.lines().count()
+    crate::rewrite::line_breaks_as_newlines(text).replace(['\u{2028}', '\u{2029}'], "\n").lines().count()
 }
 
 /// Line number from `at line N` (parser errors), else the user script's (`<main>`) backtrace
@@ -484,6 +588,8 @@ fn position_line(msg: &str) -> Option<usize> {
 /// `__begin` with memoized answers, so nothing carries over. A script that really overflows the
 /// stack fails again on the fresh context and reports the error.
 pub fn run(text: &str, b: &Begin) -> Run {
+    // Runs don't nest (other expressions are evaluated between runs), so one base suffices.
+    STACK_BASE.with(|s| s.set(stack_here()));
     RUNTIME.with(|r| {
         let mut r = r.borrow_mut();
         for fresh in [false, true] {
@@ -628,6 +734,7 @@ pub fn styled_doc(v: &serde_json::Value, own: &effectcraft_keyframe::TextDoc) ->
             let p0 = src.para(0);
             d.set_paras(vec![p0; d.para_count()]);
             d.stroke_over_fill = src.stroke_over_fill;
+            d.line_join = src.line_join;
         }
     }
     for op in v.get("ops").and_then(|o| o.as_array()).into_iter().flatten() {

@@ -25,9 +25,21 @@ pub fn to_tgs(res: &ExportResult) -> Vec<u8> {
     // Header: magic, deflate, no flags, mtime 0, no extra flags, OS unknown.
     let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
     out.extend(miniz_oxide::deflate::compress_to_vec(&data, 10));
-    out.extend(crate::zip::crc32(&data).to_le_bytes());
+    out.extend(crc32(&data).to_le_bytes());
     out.extend((data.len() as u32).to_le_bytes());
     out
+}
+
+/// CRC-32 (IEEE 802.3, as in gzip and ZIP) of `data`.
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
 }
 
 /// What keeps an export from being a valid Telegram sticker: features Telegram forbids, found in
@@ -91,5 +103,13 @@ fn shape_problems(items: Option<&Json>, found: &mut Vec<&'static str>) {
             _ => {}
         }
         shape_problems(it.get("it"), found);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn crc32_matches_the_check_value() {
+        assert_eq!(super::crc32(b"123456789"), 0xCBF4_3926);
     }
 }
