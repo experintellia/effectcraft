@@ -941,8 +941,13 @@ export function touchCover(rects) {
     s.width = "1px";
     s.height = "1px";
     s.removeProperty("clip-path");
+    s.setProperty("pointer-events", "none");
     return;
   }
+  // eframe makes its input `pointer-events: none`; over the fields it must take the touches, so
+  // a tap focuses it inside the gesture (iOS raises the keyboard only then) and `touchInstall`
+  // sees it. The clip path keeps the gaps on the canvas.
+  s.setProperty("pointer-events", "auto");
   // No iOS callout on a long press. (Not `user-select: none`: iOS then types nothing into it.)
   s.setProperty("-webkit-touch-callout", "none");
   s.left = `${touchCanvas.offsetLeft + l}px`;

@@ -35,3 +35,4 @@ same change from the earlier rebase onto 0.14.0).
 |---|---|---|
 | 2026-12-08 | major | First version, for the merge of upstream `main` 43bdbfdf |
 | 2026-12-23 | minor | Merged upstream `main` cdb77433: `files::download` still sends to the chat under upstream's bounded render downloads; the worker error handler keeps `preventDefault`; no test names changed |
+| 2026-12-24 | minor | Browser test of the .xdc found that taps never reached the touch input (upstream's egui fork makes it `pointer-events: none`); `touchCover` now turns them on over the fields, checked in `touch.mjs` |
