@@ -1089,6 +1089,8 @@ mod tests {
     fn about_says_this_is_an_unofficial_port() {
         let (mut app, ctx) = app();
         app.dialog = Some(Dialog::About);
+        // The first frame only measures the dialog.
+        frame(&mut app, &ctx);
         let out = frame_with(&mut app, &ctx, vec![]);
         let text: Vec<&str> = out.shapes.iter().filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some(t.galley.text()) } else { None }).collect();
         let text = text.join("\n");
