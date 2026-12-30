@@ -1,12 +1,5 @@
-<p align="center">
-  <a href="https://getartcraft.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/artcraft-logo-white.svg">
-      <img alt="ArtCraft" src="docs/brand/artcraft-logo.svg" width="200">
-    </picture>
-  </a>
-</p>
-
+非公式の webxdc 移植版です。ArtCraft チームによる [EffectCraft](https://github.com/storytold/effectcraft) をもとにしています。
+(Unofficial webxdc port, based on [EffectCraft](https://github.com/storytold/effectcraft) by the ArtCraft team.)
 
 <p align="center">
   <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.effectcraft.png" width="128" height="128" alt="EffectCraft のアイコン: ピンクのタイルに刻まれたユニコーン">
@@ -24,8 +17,7 @@
 
 <p align="center">
   無料のオープンソース・コンポジター。コンポジション、レイヤー、キーフレーム、308個のエフェクト、
-  レイヤースタイル、エクスプレッション、3Dカメラとライト、レンダーキューを備え、macOS・Windows・Linuxで
-  ネイティブに、そしてブラウザでも動きます。若く、開発が速く、すでに使えます。
+  レイヤースタイル、エクスプレッション、3Dカメラとライト、レンダーキューを備えています。若く、開発が速く、すでに使えます。
 </p>
 
 <p align="center">
@@ -37,25 +29,11 @@
   <a href="https://coderabbit.ai"><img alt="CodeRabbit でレビュー済み" src="https://img.shields.io/coderabbit/prs/github/storytold/effectcraft?style=flat-square&label=Reviewed%20by%20CodeRabbit&logo=coderabbit"></a>
 </p>
 
-<p align="center">
-  <a href="https://discord.gg/artcraft"><img alt="Discord の ArtCraft コミュニティに参加" src="https://img.shields.io/badge/Join%20us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a>
-</p>
-
-<p align="center">
-  <a href="https://getartcraft.com/apps/effectcraft"><b>getartcraft.com の EffectCraft</b></a> ·
-  <a href="https://getartcraft.com/">ArtCraft</a> ·
-  <a href="https://getartcraft.com/apps">すべての Crafting Apps</a>
-</p>
-
 <br>
 
 <p align="center">
   <img src="docs/images/effectcraft-hero.png" alt="EffectCraft のメインウィンドウ: コンポジションパネルのアニメーションデモ、プロジェクトパネル、テキスト・シェイプ・平面レイヤーのあるタイムライン、選択中のテキストレイヤーのトランスフォーム・フォント・段落設定を示すプロパティパネル" width="100%">
 </p>
-
-> [!NOTE]
-> **ArtCraft は、あらゆる背景を持つアーティストが集うコミュニティです。** デジタル、ジェネラティブ、音楽、
-> ゲーム &mdash; 何かを作っているなら、あなたも仲間です。**[Discord で気軽に話しかけてください](https://discord.gg/artcraft)。**
 
 <p align="center">
   <a href="#effectcraft-とは">EffectCraft とは</a> ·
@@ -68,7 +46,6 @@
   <a href="#現状">現状</a> ·
   <a href="#作りかた">作りかた</a> ·
   <a href="#ダウンロード">ダウンロード</a> ·
-  <a href="#crafting-apps">Crafting Apps</a> ·
   <a href="#ライセンスとクレジット">ライセンス</a>
 </p>
 
@@ -143,7 +120,7 @@ EffectCraft は、アニメーションタイトル、モーショングラフ�
 プレビューはオーディオを同期再生し、メーターと波形を表示します。
 
 <p align="center">
-  <img src="docs/images/effectcraft-effects.png" alt="グロー付きの CC Particle World のバーストと、パーティクルシステムのパラメーターを並べたエフェクトコントロールパネル" width="100%">
+  <img src="docs/images/effectcraft-effects.png" alt="グロー付きの Particle Emitter 3D のバーストと、パーティクルシステムのパラメーターを並べたエフェクトコントロールパネル" width="100%">
 </p>
 
 ## 3D
@@ -257,7 +234,7 @@ EffectCraft は **アルファ版**です。[docs/target-app-parity.md](docs/tar
 機能のおよそ91%が存在し、本格的なプロの制作に使える状態までの道のりは45%ほどと見ています。
 [ROADMAP](ROADMAP.md) に計画、[docs/target-app-parity.md](docs/target-app-parity.md) に測定、
 [docs/gaps.md](docs/gaps.md) に既知の不足がすべてあります。Web ビルド（[docs/web.md](docs/web.md)）は
-ブラウザでアプリ全体を動かします。[バグ報告](https://github.com/storytold/effectcraft/issues)が、
+ブラウザでアプリ全体を動かします。[バグ報告](https://github.com/experintellia/effectcraft/issues)が、
 今いちばん助かるものです。
 
 ## 作りかた
@@ -273,7 +250,6 @@ EffectCraft は **アルファ版**です。[docs/target-app-parity.md](docs/tar
 
 ## ダウンロード
 
-**EffectCraft が初めてなら？** [getartcraft.com の EffectCraft ページ](https://getartcraft.com/apps/effectcraft)からダウンロードしてください。いちばん簡単な入れかたです。
 
 **特定のビルドや形式が欲しいなら？** GitHub の [最新リリース](https://github.com/storytold/effectcraft/releases/latest)には下のすべてのビルドが、[すべてのリリース](https://github.com/storytold/effectcraft/releases)には以前のバージョンとその説明があります。ファイル名の `<ver>` はバージョン番号で、`SHA256SUMS.txt` にすべてのファイルのチェックサムがあります。
 
@@ -341,56 +317,6 @@ env -u WAYLAND_DISPLAY effectcraft
 |---|---|---|
 | 静的サイト | `effectcraft-web-<ver>.zip` | モダンなブラウザで動きます。任意の静的サーバーで配信してください |
 
-## Crafting Apps
-
-EffectCraft は **Crafting Apps** のひとつです。[ArtCraft](https://getartcraft.com/)
-チームによる無料のオープンソースの制作ツールで、どれも Rust で一から書かれ、単体で成り立ちます。
-
-| | アプリ | 用途 | コード | 詳細 |
-|:-:|---|---|---|---|
-| <img src="https://raw.githubusercontent.com/storytold/photocraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.photocraft.png" alt="" width="32" height="32"> | **PhotoCraft** | 画像編集: レイヤー、マスク、文字、本物の PSD ファイル | [GitHub](https://github.com/storytold/photocraft) | [ウェブサイト](https://getartcraft.com/apps/photocraft) |
-| <img src="https://raw.githubusercontent.com/storytold/vectorcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.vectorcraft.png" alt="" width="32" height="32"> | **VectorCraft** | ベクターイラスト | [GitHub](https://github.com/storytold/vectorcraft) | [ウェブサイト](https://getartcraft.com/apps/vectorcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/filmcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.filmcraft.png" alt="" width="32" height="32"> | **FilmCraft** | 動画編集、カラー、音 | [GitHub](https://github.com/storytold/filmcraft) | [ウェブサイト](https://getartcraft.com/apps/filmcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/lightcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.lightcraft.png" alt="" width="32" height="32"> | **LightCraft** | 写真ライブラリと RAW 現像 | [GitHub](https://github.com/storytold/lightcraft) | [ウェブサイト](https://getartcraft.com/apps/lightcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/pdfcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.pdfcraft.png" alt="" width="32" height="32"> | **PdfCraft** | PDF の閲覧、整理、保護 | [GitHub](https://github.com/storytold/pdfcraft) | [ウェブサイト](https://getartcraft.com/apps/pdfcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/effectcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.effectcraft.png" alt="" width="32" height="32"> | **EffectCraft** | モーショングラフィックスと視覚効果 | [GitHub](https://github.com/storytold/effectcraft) | [ウェブサイト](https://getartcraft.com/apps/effectcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/designcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.designcraft.png" alt="" width="32" height="32"> | **DesignCraft** | ページレイアウトと出版 | [GitHub](https://github.com/storytold/designcraft) | [ウェブサイト](https://getartcraft.com/apps/designcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/figcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.figcraft.png" alt="" width="32" height="32"> | **FigCraft** | インターフェースデザインとプロトタイピング | [GitHub](https://github.com/storytold/figcraft) | [ウェブサイト](https://getartcraft.com/apps/figcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/wordcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.wordcraft.png" alt="" width="32" height="32"> | **WordCraft** | ワープロと文書 | [GitHub](https://github.com/storytold/wordcraft) | [ウェブサイト](https://getartcraft.com/apps/wordcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/soundcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.soundcraft.png" alt="" width="32" height="32"> | **SoundCraft** | オーディオの録音と編集 | [GitHub](https://github.com/storytold/soundcraft) | [ウェブサイト](https://getartcraft.com/apps/soundcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/deckcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.deckcraft.png" alt="" width="32" height="32"> | **DeckCraft** | プレゼンテーションとスライド | [GitHub](https://github.com/storytold/deckcraft) | [ウェブサイト](https://getartcraft.com/apps/deckcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/cadcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.cadcraft.png" alt="" width="32" height="32"> | **CADCraft** | コンピューター支援設計 | [GitHub](https://github.com/storytold/cadcraft) | [ウェブサイト](https://getartcraft.com/apps/cadcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/gridcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.gridcraft.png" alt="" width="32" height="32"> | **GridCraft** | 表計算とデータ | [GitHub](https://github.com/storytold/gridcraft) | [ウェブサイト](https://getartcraft.com/apps/gridcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/texturecraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.texturecraft.png" alt="" width="32" height="32"> | **TextureCraft** | 3D テクスチャペイント | [GitHub](https://github.com/storytold/texturecraft) | [ウェブサイト](https://getartcraft.com/apps/texturecraft) |
-| <img src="https://raw.githubusercontent.com/storytold/craft-anything/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.craft-anything.png" alt="" width="32" height="32"> | **Craft Anything** | あらゆるソフトの仕組みを見て、自分で作れるように | [GitHub](https://github.com/storytold/craft-anything) | [ウェブサイト](https://getartcraft.com/apps/craft-anything) |
-| <img src="https://raw.githubusercontent.com/tangency-labs/solidcraft/main/assets/icons/app/linux/exports/hicolor/64x64/apps/io.tangencylabs.solidcraft.png" alt="" width="32" height="32"> | **SolidCraft** | Tangency Labs によるパラメトリック3D CAD（コミュニティアプリ） | [GitHub](https://github.com/tangency-labs/solidcraft) | |
-
-そして [**ArtCraft**](https://getartcraft.com/) そのもの。本当のコントロールを求めるアーティストのための、
-私たちの AI 画像・映像スタジオです。
-
-<br>
-
-<p align="center">
-  <a href="https://discord.gg/artcraft"><img alt="Discord の ArtCraft コミュニティに参加" src="https://img.shields.io/badge/Join%20us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a>
-</p>
-
-<h3 align="center">一緒に何か作りましょう</h3>
-
-<p align="center">
-  私たちの Discord は、あらゆるアーティストが集まる場所です。絵を描く人、撮る人、線を引く人、
-  フィルムを切る人、文字を組む人、そして自分が何を作るのが好きなのか、まだ探している人。
-  いま取り組んでいるものを見せてください。助けを求めてください。壊れているものを教えてください。
-  このツールでこうできたらいいのに、という希望を聞かせてください。
-  どんな媒体でも、始めてどのくらい経っていても、ここはあなたの居場所です。
-</p>
-
-<p align="center">
-  <a href="https://discord.gg/artcraft"><b>discord.gg/artcraft</b></a> ·
-  <a href="https://getartcraft.com/">getartcraft.com</a> ·
-  <a href="https://getartcraft.com/apps">Crafting Apps</a> ·
-  <a href="https://getartcraft.com/apps/effectcraft">EffectCraft</a>
-</p>
-
 ## ライセンスとクレジット
 
 EffectCraft は [MIT](LICENSE-MIT) または [Apache-2.0](LICENSE-APACHE) のデュアルライセンスで、どちらかを選べます。
@@ -398,16 +324,6 @@ Copyright (c) 2026 ArtCraft Team and the EffectCraft contributors. 必要な表�
 
 同梱のフォント、アイコン、画像、その他のアセットは、それぞれのオープンライセンスを保ちます。
 ひとつひとつが作者、出所、ライセンスとともに [ATTRIBUTION.md](ATTRIBUTION.md) に並んでいます。
-
-[`docs/brand/`](docs/brand/) にある ArtCraft の名称、ワードマーク、ロゴは ArtCraft チームの商標で、
-このライセンスの対象ではありません。変更せずに、このリポジトリと EffectCraft の一部としてのみ、
-[`docs/brand/LICENSE-brand.txt`](docs/brand/LICENSE-brand.txt) のもとで使えます。
-フォークや改変版はこれらを取り除かなければなりません。
-
-<p align="center">
-  <a href="https://getartcraft.com/"><img alt="ArtCraft" src="docs/brand/artcraft-mark.svg" width="28"></a><br>
-  <sub><a href="https://getartcraft.com/">ArtCraft</a> チームとコミュニティが作りました。</sub>
-</p>
 
 ## スター履歴
 

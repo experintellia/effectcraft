@@ -38,3 +38,9 @@ cargo effectcraft-ui-egui ui_touch_typing::no_text_input_over_a_field_a_popup_co
 
 # 19724d6e footage survives reopening (wasm paths)
 cargo effectcraft-engine footage::doc_path::tests::rooted_paths_count_as_absolute_on_wasm
+
+# ArtCraft branding removed (the built .xdc: check-branding.sh, run by package.sh)
+cargo effectcraft-ui-egui panels::dialogs::tests::about_says_this_is_an_unofficial_port
+cargo effectcraft-ui-egui i18n::tests::menu_catalogs_have_no_stale_or_duplicate_rows
+cargo effectcraft-ui-egui i18n::ui::tests::every_row_is_used_by_a_converted_panel
+cargo effectcraft-engine tests::session::help_docs_pages_exist_in_the_repository
