@@ -120,7 +120,7 @@ EffectCraft は、アニメーションタイトル、モーショングラフ�
 プレビューはオーディオを同期再生し、メーターと波形を表示します。
 
 <p align="center">
-  <img src="docs/images/effectcraft-effects.png" alt="グロー付きの CC Particle World のバーストと、パーティクルシステムのパラメーターを並べたエフェクトコントロールパネル" width="100%">
+  <img src="docs/images/effectcraft-effects.png" alt="グロー付きの Particle Emitter 3D のバーストと、パーティクルシステムのパラメーターを並べたエフェクトコントロールパネル" width="100%">
 </p>
 
 ## 3D
