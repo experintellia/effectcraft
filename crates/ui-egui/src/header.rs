@@ -325,7 +325,7 @@ fn right_side(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, ri
     let controls = 2.0 * 30.0 + 20.0 + 20.0;
     let compact = right - left < controls;
     let end = if compact { left + controls } else { right };
-    let rx = community_links(app, ui, end, cy);
+    let rx = github_button(app, ui, end, cy);
     let mut rx = appearance_button(app, ui, rx, cy);
     rx -= 10.0;
     p.line_segment([pos2(rx, cy - 10.0), pos2(rx, cy + 10.0)], Stroke::new(1.0, t.separator));
@@ -337,17 +337,16 @@ fn right_side(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, ri
     end
 }
 
-fn community_links(app: &mut EffectcraftApp, ui: &mut egui::Ui, mut rx: f32, cy: f32) -> f32 {
+/// The GitHub button (this fork's repository); returns the new `rx`.
+fn github_button(app: &mut EffectcraftApp, ui: &mut egui::Ui, rx: f32, cy: f32) -> f32 {
     let t = app.tokens;
-    for (id, icon, tip, cmd) in [("hdr-github", Icon::Code, "EffectCraft on GitHub", "help.github")] {
-        let r = Rect::from_min_max(pos2(rx - 26.0, cy - 13.0), pos2(rx, cy + 13.0));
-        if widgets::icon_button(ui, r, icon, false, &t, egui::Id::unique(id)).on_hover_text(tip).clicked() {
-            let _ = app.session.execute(cmd, json!({}));
-        }
-        app.auto.add(&format!("header.{}", &id[4..]), r, tip);
-        rx = r.min.x - 4.0;
+    let tip = "EffectCraft on GitHub";
+    let r = Rect::from_min_max(pos2(rx - 26.0, cy - 13.0), pos2(rx, cy + 13.0));
+    if widgets::icon_button(ui, r, Icon::Code, false, &t, egui::Id::unique("hdr-github")).on_hover_text(tip).clicked() {
+        let _ = app.session.execute("help.github", json!({}));
     }
-    rx
+    app.auto.add("header.github", r, tip);
+    r.min.x - 4.0
 }
 
 /// Appearance: Sync with System, Light, Dark (a monitor, sun or moon), one click to the next;
