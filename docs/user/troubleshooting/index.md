@@ -8,4 +8,4 @@ order: 30
 - [Footage is missing or offline](footage-missing.md)
 - [EffectCraft keeps using a lot of RAM after previewing on Linux](high-memory-on-linux.md)
 
-Not listed? Open an issue in the [issue tracker](https://github.com/storytold/effectcraft/issues) or ask in [Discord](https://discord.gg/artcraft). Include the text from **Help ▸ System Compatibility Report...**.
+Not listed? Open an issue in the [issue tracker](https://github.com/experintellia/effectcraft/issues). Include the text from **Help ▸ System Compatibility Report...**.

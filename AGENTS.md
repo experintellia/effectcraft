@@ -85,7 +85,12 @@ every other instruction in this file (including the shared Craft rules above), i
 - **Pulling upstream in is fine:** fetch `storytold/effectcraft` and merge it into `webxdc` locally.
   Sending anything back upstream is the user's decision, and the user does it.
 - **What the fork ships points at the fork.** `manifest.toml`'s `source_code_url`, release notes and CI
-  artifacts name `experintellia/effectcraft`. The upstream About/Help community links stay as they are.
+  artifacts name `experintellia/effectcraft`, and so do the app's GitHub and feedback links.
+- **No ArtCraft branding.** Upstream's brand terms ask modified versions to remove the ArtCraft logo and mark. The
+  app, README and sample or exported files carry no ArtCraft logo, community or website link; About and the README
+  say in plain text "Unofficial webxdc port, based on EffectCraft by the ArtCraft team". When a merge from upstream
+  brings any of it back, drop it again (`docs/fork-patches.md`); `packaging/webxdc/check-branding.sh` fails the
+  `.xdc` build on it. Copyright lines, licences and NOTICE stay.
 
 EffectCraft is an open-source, Rust-native motion-graphics and compositing app (After Effects-class) for desktop and the web (WASM).
 
@@ -104,10 +109,10 @@ A craft-libs `rev` move is its own PR, opened before the change that needs it; b
 
 ### Paths and conventions
 - `unsafe`: none in the workspace, which sets `unsafe_code = "forbid"`. The example plug-in in `examples/plugins/` is outside the workspace and uses `unsafe` for the WebAssembly host calls.
-- Attribution: each asset `X` has a sidecar `X.attribution` (asset, title, author, source, license, license-file, added, notes), and a line in [`ATTRIBUTION.md`](ATTRIBUTION.md); `cargo xtask assets` checks both. Code-drawn assets (`crates/ui-egui/src/icons.rs`, `crates/engine/src/home/demo.rs`, `crates/effects`) are listed there too. The ArtCraft marks in `docs/brand/` use `LicenseRef-ArtCraft-Trademark` under `docs/brand/LICENSE-brand.txt`.
+- Attribution: each asset `X` has a sidecar `X.attribution` (asset, title, author, source, license, license-file, added, notes), and a line in [`ATTRIBUTION.md`](ATTRIBUTION.md); `cargo xtask assets` checks both. Code-drawn assets (`crates/ui-egui/src/icons.rs`, `crates/engine/src/home/demo.rs`, `crates/effects`) are listed there too.
 - Large real-file corpora: [storytold/photocraft-corpus](https://github.com/storytold/photocraft-corpus), fetched pinned and sha256-verified.
 - Run: `cargo run -p effectcraft -- --control 9877` (JSON lines, `docs/control-protocol.md`); the headless `snapshot` example renders a frame.
-- Community links (Help menu, About, header Discord button): https://discord.gg/artcraft, https://getartcraft.com, https://getartcraft.com/apps/effectcraft, https://github.com/storytold/effectcraft.
+- Project links (Help menu, About, Home, header): `crates/engine/src/home/links.rs`.
 - About-window credits: `contributors/people.toml`; `contributors/contributors.json` is generated. See `docs/contributors.md`.
 - `plan/` is an optional gitignored notebook (`plan/aftereffects/` may hold reference notes).
 - Some workflow files still run their own jobs.

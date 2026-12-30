@@ -490,7 +490,7 @@ fn about(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
     }
 }
 
-/// The About tab: logo, version, blurb and community links.
+/// The About tab: icon, version, blurb, where this port comes from and project links.
 fn about_main(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, cmd: &mut Option<&'static str>) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 96.0), Sense::hover());
     let p = ui.painter();
@@ -508,39 +508,23 @@ fn about_main(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, cmd: &mut
         p.text(r.min + vec2(90.0, 80.0), Align2::LEFT_CENTER, line, Tokens::ui(11.0), t.text_faint);
     }
     ui.add_space(12.0);
-    ui.label(tr("A clean-room, open-source compositor for motion graphics and visual effects: native on macOS, Windows and Linux, and in the browser. Part of the ArtCraft family of creative apps."));
+    ui.label(tr("A clean-room, open-source compositor for motion graphics and visual effects."));
+    ui.add_space(8.0);
+    // Plain text, as upstream's brand terms ask of a modified version.
+    ui.label(tr("Unofficial webxdc port, based on EffectCraft by the ArtCraft team."));
     ui.add_space(14.0);
-    let links: [(Icon, &str, &str, &'static str); 4] = [
-        (Icon::Chat, "Join the ArtCraft Discord", effectcraft_engine::links::DISCORD, "help.discord"),
-        (Icon::Globe, "ArtCraft website", effectcraft_engine::links::WEBSITE, "help.website"),
-        (Icon::Sparkle, "EffectCraft home page", effectcraft_engine::links::APP_PAGE, "help.appPage"),
+    let links: [(Icon, &str, &str, &'static str); 3] = [
+        (Icon::Globe, "Upstream project", effectcraft_engine::links::UPSTREAM, "help.upstream"),
         (Icon::Code, "Source code on GitHub", effectcraft_engine::links::GITHUB, "help.github"),
+        (Icon::Chat, "Report a problem with this port", effectcraft_engine::links::ISSUES, "help.reportIssue"),
     ];
     for (icon, label, url, c) in links {
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
         let p = ui.painter();
-        let discord = c == "help.discord";
-        p.rect_filled(
-            r,
-            6.0,
-            if discord {
-                Color32::from_rgb(0x58, 0x65, 0xf2)
-            } else if resp.hovered() {
-                t.hover
-            } else {
-                t.field_bg
-            },
-        );
-        let foreground = if discord { Color32::WHITE } else { t.text };
-        icons::paint(p, Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(15.0, 15.0)), icon, foreground);
-        p.text(pos2(r.min.x + 36.0, r.center().y), Align2::LEFT_CENTER, tr(label), Tokens::medium(12.5), foreground);
-        p.text(
-            pos2(r.max.x - 12.0, r.center().y),
-            Align2::RIGHT_CENTER,
-            url,
-            Tokens::ui(11.0),
-            if discord { Color32::from_white_alpha(200) } else { t.text_dim },
-        );
+        p.rect_filled(r, 6.0, if resp.hovered() { t.hover } else { t.field_bg });
+        icons::paint(p, Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(15.0, 15.0)), icon, t.text);
+        p.text(pos2(r.min.x + 36.0, r.center().y), Align2::LEFT_CENTER, tr(label), Tokens::medium(12.5), t.text);
+        p.text(pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, url, Tokens::ui(11.0), t.text_dim);
         app.auto.add(&format!("about.{c}"), r, label);
         if resp.clicked() {
             *cmd = Some(c);
@@ -1097,6 +1081,21 @@ mod tests {
         assert!(!shows(&frame_with(&mut app, &ctx, vec![])));
         app.hooks.about_note = Some("Startup took 9.1 s: page 0.3 s · download 8.0 s".into());
         assert!(shows(&frame_with(&mut app, &ctx, vec![])));
+    }
+
+    /// Upstream's brand terms (its docs/brand/LICENSE-brand.txt): a modified version says in plain
+    /// text what it is based on and carries no community or website links of the ArtCraft team.
+    #[test]
+    fn about_says_this_is_an_unofficial_port() {
+        let (mut app, ctx) = app();
+        app.dialog = Some(Dialog::About);
+        let out = frame_with(&mut app, &ctx, vec![]);
+        let text: Vec<&str> = out.shapes.iter().filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some(t.galley.text()) } else { None }).collect();
+        let text = text.join("\n");
+        assert!(text.contains("Unofficial webxdc port, based on EffectCraft by the ArtCraft team"), "{text}");
+        assert!(text.contains("github.com/storytold/effectcraft"), "{text}");
+        assert!(text.contains("github.com/experintellia/effectcraft/issues"), "{text}");
+        assert!(!text.contains("getartcraft") && !text.contains("discord"), "{text}");
     }
 
     /// The IME composing `text` so far (what the platform sends as the user types pinyin).

@@ -560,7 +560,7 @@ fn help_docs_pages_exist_in_the_repository() {
         let params = page.map_or_else(|| json!({}), |p| json!({"page": p}));
         let url = s.execute("help.docs", params).unwrap()["url"].as_str().unwrap().to_owned();
         let path = file.rsplit_once("/../../").unwrap().1;
-        assert_eq!(url, format!("https://github.com/storytold/effectcraft/blob/main/{path}"), "{page:?}");
+        assert_eq!(url, format!("https://github.com/experintellia/effectcraft/blob/webxdc/{path}"), "{page:?}");
         assert!(std::path::Path::new(file).is_file(), "{page:?} opens {url}, which is not in the repository");
     }
 }

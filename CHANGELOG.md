@@ -2,6 +2,10 @@
 
 Releases of the webxdc fork (`experintellia/effectcraft`, branch `webxdc`). Each release attaches `effectcraft.xdc`: send it to a Delta Chat chat to make animated stickers there. Tags are the fork's own versions, independent of upstream's `Cargo.toml` version.
 
+## Unreleased
+
+- This is an unofficial port and now says so: the ArtCraft logo, Discord and website links are gone from the app and the README. Help ▸ About names EffectCraft by the ArtCraft team as the project it is based on and links to it, and feedback links go to this fork.
+
 ## v0.1.0 — 2026-10-22
 
 First release of EffectCraft as a webxdc app, built on upstream EffectCraft 0.14.0 (`storytold/effectcraft` `26b4019`).
